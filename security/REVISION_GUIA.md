@@ -2,7 +2,7 @@
 
 Guía revisada: `docs/Seguridad/GUIA_PRUEBAS_SEGURIDAD_ZAP_STRIX.md` (v1.0, 29/11/2026).
 Código contrastado: `develop` (2286aec) más las HU_03, HU_05 y HU_06 de la rama `feature/hu-03-05-06-security-testing`.
-Fecha de la revisión: 02/12/2026.
+Fecha de la revisión: 02/12/2026. Actualizada tras ejecutar ZAP el mismo día (ver `INFORME_ZAP.md`).
 
 La guía no se modificó. Este documento reúne lo que coincide con el código, lo que hay que corregir y lo que conviene esperar de los escáneres.
 
@@ -29,7 +29,7 @@ La guía no se modificó. Este documento reúne lo que coincide con el código, 
 4. **`--network host` no sirve con Docker Desktop sobre WSL2.** La guía solo menciona Mac y Windows. En este equipo se usa `host.docker.internal`. En Linux nativo hace falta `--add-host=host.docker.internal:host-gateway`.
 5. **Permisos del directorio de salida de ZAP.** El contenedor escribe como otro usuario; el directorio montado debe permitirlo (`chmod a+w security/zap`). Verificar con la documentación de la imagen.
 6. **Opciones de Strix.** Las fuentes no coinciden en el nombre del tope de gasto (`--max-budget` o `--max-budget-usd`); confirmar con `strix --help`. En modo headless el código de salida `2` significa "se encontraron vulnerabilidades", dato importante si se usa como compuerta de CI.
-7. **Opciones de ZAP sin confirmar.** No pude confirmar en la documentación consultada `-S` (modo seguro), `-g` ni `-c`. Verificar con `zap-api-scan.py -h` antes de apoyarse en ellas.
+7. **Opciones de ZAP: confirmadas** con `zap-api-scan.py -h` y `zap-baseline.py -h` en ZAP 2.17.1: `-S` (modo seguro), `-g`, `-c`, `-O` (sobrescribir el host del OpenAPI), `-J`, `-r`, `-I` y `-z` existen y se ejecutaron. Pendiente: el nombre del flag de presupuesto de Strix.
 8. **Autenticidad y limitación de peticiones dependen del API Gateway**, que no está en este repositorio. Hay que documentarlas como "mitigadas en el perímetro" y no como probadas.
 9. **`strix_runs/` y los reportes pueden contener pruebas de concepto.** No se versionan (`security/.gitignore`); se copia solo lo curado al reporte.
 10. **La guía pide `scope.md` en `security/`.** Quedó escrito en esta rama y debe aprobarlo el equipo antes de la primera corrida.
@@ -44,12 +44,12 @@ Estado de cada hipótesis. "Verificado" significa observado con la sonda en proc
 | 3 | CORS permisivo | **No aplica** | Sin cabeceras CORS; un `OPTIONS` con `Origin` ajeno responde 404 |
 | 4 | `PUT`/`DELETE` sobre un incidente | **Verificado, cumple ADR-11** | 404 `not_found`; un escáner puede pedir 405 |
 | 5 | Cuerpos muy grandes | **Verificado, cumple** | 200 KB responde 413 `request_error` |
-| 6 | `X-Correlation-Id` sin límite de longitud | **Verificado el reflejo; el efecto en BD es inferido** | 200 caracteres se devuelven tal cual. El valor llega a `outbox_events.correlation_id`, que es `VARCHAR(64)`: inferido un 500 al insertar, sin probar con base de datos real |
+| 6 | `X-Correlation-Id` sin límite de longitud | **Confirmado con Postgres real** | 100 caracteres en un POST dan 500 (con un UUID, 201): `outbox_events.correlation_id` es `VARCHAR(64)`. Ver `INFORME_ZAP.md` H8 |
 | 7 | `/metrics` y `/health` sin autenticación | **Verificado** | `/metrics` responde 200 sin credenciales. Se espera que los proteja el security group |
 | 8 | Swagger expuesto | **Inferido** | `SWAGGER_ENABLED` vale `true` por defecto; el `docker-compose.prod.yml` usa un `.env` externo que no está en el repositorio. No se probó `/docs` en la sonda |
-| 9 | `page` muy grande provoca 500 | **No probado** | `page * size` puede desbordar el entero de `skip` en Prisma. Requiere base de datos real |
+| 9 | `page` muy grande provoca 500 | **Refutado** | Con Postgres real no hay 500; con `page=9007199254740993` devuelve registros en vez de una página vacía (H11 del informe) |
 | 10 | El payload del JWT no se verifica | **Por diseño** | `JwtPayloadMiddleware` solo decodifica (MVP). El `sub` llega al log |
-| 11 | `description` sin sanear | **No probado** | Se guarda y viaja en el evento a Mantenimiento y Notificaciones. Riesgo en el consumidor, no en este servicio |
+| 11 | `description` sin sanear | **Confirmado** | Se guarda tal cual (HTML, SQL) y viaja en el evento. Además un NUL (`\u0000`) o un sustituto suelto provocan 500 (H7 del informe). El riesgo de renderizado está en el consumidor |
 | 12 | `GET /incidents/{id}` y `GET /incidents` sin control de acceso | **Por diseño (MVP)** | Cualquier token válido accede; la regla "el conductor solo ve los propios" es de la fase 2 |
 
 ## 4. Comportamiento de las dependencias (para interpretar resultados)
@@ -69,7 +69,7 @@ Verificado con los clientes reales contra `security/mocks/server.js`:
 El comportamiento del doble de Vehículos se basa en la lectura del código de G7; el 500 por ruta desconocida es inferido y debe confirmarse con una instancia real.
 
 ## 5. Pendiente para ejecutar la guía
-- Arrancar Docker Desktop (hoy `docker info` falla en esta sesión) y probar `security/docker-compose.security.yml` con `docker compose up`: **no se ha ejecutado**.
+- ~~Probar `security/docker-compose.security.yml`~~: **ejecutado el 02/12/2026** con Docker Desktop; el stack levanta, el POST llega a 201 y el evento llega a SQS. Resultados de ZAP en `INFORME_ZAP.md`.
 - Decidir modelo, API key con límite de gasto y tope de presupuesto para Strix.
 - Aprobación del equipo del alcance (`scope.md`).
 - Confirmar con G2 los nombres de estado de la asignación y con G7 la ruta y la URL del servicio.
