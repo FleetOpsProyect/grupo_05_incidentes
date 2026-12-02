@@ -5,3 +5,7 @@ strix/strix_runs/
 zap/*.tmp
 zap/*.log
 zap/zap.yaml
+
+# Claves locales de Strix: nunca se versionan
+.env
+strix/.env
