@@ -1,11 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  NotImplementedException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { ErrorCode } from '../../shared/errors/error-catalog';
 import { Incident } from '../domain/incident';
@@ -114,9 +108,9 @@ export class IncidentService {
     return incident;
   }
 
-  list(_query: ListIncidentsQuery): Promise<IncidentPage> {
-    return Promise.reject(
-      new NotImplementedException('GET /incidents: TODO(HU_FLEETOPS_INC_06)'),
-    );
+  // HU_FLEETOPS_INC_06: sin resultados devuelve la página vacía (total 0), nunca 404.
+  list(query: ListIncidentsQuery): Promise<IncidentPage> {
+    const { page, size, ...filter } = query;
+    return this.repository.findAll(filter, page, size);
   }
 }

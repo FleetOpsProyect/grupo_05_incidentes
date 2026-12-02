@@ -1,4 +1,4 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   IncidentEvent,
   IncidentReportedData,
@@ -10,7 +10,10 @@ import {
   IncidentPage,
   IncidentRepository,
 } from '../application/ports/incident.repository.port';
-import type { Incident as IncidentRow } from '../../generated/prisma/client';
+import type {
+  Incident as IncidentRow,
+  Prisma,
+} from '../../generated/prisma/client';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 
 @Injectable()
@@ -57,15 +60,59 @@ export class PrismaIncidentRepository implements IncidentRepository {
     return row ? this.toIncident(row) : null;
   }
 
-  // TODO(HU_FLEETOPS_INC_06): listado filtrado y paginado, con el conteo por severidad (summary).
-  findAll(
-    _filter: IncidentFilter,
-    _page: number,
-    _size: number,
+  // HU_FLEETOPS_INC_06: solo la base de datos. El orden es reported_at descendente; el id desempata
+  // para que la paginación sea estable. El summary cuenta todos los registros que cumplen los filtros.
+  async findAll(
+    filter: IncidentFilter,
+    page: number,
+    size: number,
   ): Promise<IncidentPage> {
-    return Promise.reject(
-      new NotImplementedException('PrismaIncidentRepository.findAll'),
-    );
+    const where = this.toWhere(filter);
+    const [rows, total, groups] = await this.prisma.$transaction([
+      this.prisma.incident.findMany({
+        where,
+        orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }],
+        skip: page * size,
+        take: size,
+      }),
+      this.prisma.incident.count({ where }),
+      this.prisma.incident.groupBy({
+        by: ['severity'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const bySeverity: Record<Severity, number> = {
+      [Severity.Minor]: 0,
+      [Severity.Severe]: 0,
+    };
+    for (const group of groups) {
+      bySeverity[group.severity as Severity] = group._count._all;
+    }
+
+    return {
+      content: rows.map((row) => this.toIncident(row)),
+      total,
+      summary: { bySeverity },
+    };
+  }
+
+  private toWhere(filter: IncidentFilter): Prisma.IncidentWhereInput {
+    const where: Prisma.IncidentWhereInput = {};
+    if (filter.assignmentId) {
+      where.assignmentId = filter.assignmentId;
+    }
+    if (filter.severity) {
+      where.severity = filter.severity;
+    }
+    if (filter.reportedFrom || filter.reportedTo) {
+      where.reportedAt = {
+        ...(filter.reportedFrom && { gte: filter.reportedFrom }),
+        ...(filter.reportedTo && { lte: filter.reportedTo }),
+      };
+    }
+    return where;
   }
 
   // El incidente solo guarda assignment_id (ADR-10): no hay vehicle_id ni driver_id que mapear.

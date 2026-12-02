@@ -6,9 +6,12 @@ import {
   IsISO8601,
   IsOptional,
   IsUUID,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
+import { ISO_8601_WITH_OFFSET } from '../../../shared/validation/iso8601';
+import { IsNotBefore } from '../../../shared/validation/is-not-before.decorator';
 import { Severity } from '../../domain/severity';
 
 export class ListIncidentsQueryDto {
@@ -28,6 +31,7 @@ export class ListIncidentsQueryDto {
   })
   @IsOptional()
   @IsISO8601({ strict: true, strictSeparator: true })
+  @Matches(ISO_8601_WITH_OFFSET)
   reported_from?: string;
 
   @ApiPropertyOptional({
@@ -36,6 +40,8 @@ export class ListIncidentsQueryDto {
   })
   @IsOptional()
   @IsISO8601({ strict: true, strictSeparator: true })
+  @Matches(ISO_8601_WITH_OFFSET)
+  @IsNotBefore('reported_from')
   reported_to?: string;
 
   @ApiPropertyOptional({ minimum: 0, default: 0 })

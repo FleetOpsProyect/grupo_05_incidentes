@@ -15,12 +15,16 @@ export const VALIDATION_ERROR_MESSAGE = 'La solicitud tiene campos inválidos.';
 const CODE_BY_CONSTRAINT: Array<[FieldErrorCode, string[]]> = [
   ['required', ['isDefined', 'isNotEmpty']],
   ['too_long', ['maxLength']],
-  ['invalid_value', ['isEnum', 'min', 'max']],
+  ['invalid_value', ['isEnum', 'min', 'max', 'isNotBefore']],
 ];
 
 function codeFor(error: ValidationError): FieldErrorCode {
   if (error.value === undefined || error.value === null) {
     return 'required';
+  }
+  // Un número que no se pudo convertir (p. ej. page=x) también incumple min/max, pero es de formato.
+  if (typeof error.value === 'number' && Number.isNaN(error.value)) {
+    return 'invalid_format';
   }
   const failed = Object.keys(error.constraints ?? {});
   const match = CODE_BY_CONSTRAINT.find(([, constraints]) =>
