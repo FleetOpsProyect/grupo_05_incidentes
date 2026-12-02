@@ -363,14 +363,60 @@ describe('IncidentService', () => {
     });
   });
 
-  describe('placeholders de otras HU', () => {
-    // TODO(HU_FLEETOPS_INC_05): reemplazar por pruebas reales de esta HU (consultar por id).
-    it('IncidentService.findById responde 501', async () => {
-      await expect(buildService().findById('id')).rejects.toBeInstanceOf(
-        NotImplementedException,
-      );
+  // HU_FLEETOPS_INC_05: consultar un incidente por id, solo con la base de datos.
+  describe('findById (HU_FLEETOPS_INC_05)', () => {
+    const stored = {
+      id: '11111111-1111-4111-8111-111111111111',
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: Severity.Severe,
+      description: 'Falla del motor',
+      status: 'reported' as const,
+      reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+      createdAt: new Date('2026-10-27T14:29:56.000Z'),
+    };
+
+    // CA: 200 con el incidente guardado.
+    it('devuelve el incidente guardado', async () => {
+      repository.findById.mockResolvedValue(stored);
+
+      await expect(buildService().findById(stored.id)).resolves.toEqual(stored);
+      expect(repository.findById).toHaveBeenCalledWith(stored.id);
     });
 
+    // CA: incidente inexistente → 404 incident_not_found.
+    it('responde 404 incident_not_found si no existe', async () => {
+      repository.findById.mockResolvedValue(null);
+
+      await expect(buildService().findById(stored.id)).rejects.toMatchObject({
+        status: 404,
+        response: {
+          code: 'incident_not_found',
+          message: `No existe un incidente con id '${stored.id}'.`,
+        },
+      });
+    });
+
+    // CA: resuelve solo con su BD: no ejecuta la cadena (Asignaciones/Vehículos) ni guarda/publica.
+    it('no consulta otros servicios ni guarda nada', async () => {
+      repository.findById.mockResolvedValue(stored);
+
+      await buildService().findById(stored.id);
+
+      expect(calls).toEqual([]);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    // CA (500): un fallo de la BD se propaga; el filtro global responde internal_error.
+    it('propaga el error de la base de datos', async () => {
+      repository.findById.mockRejectedValue(new Error('db down'));
+
+      await expect(buildService().findById(stored.id)).rejects.toThrow(
+        'db down',
+      );
+    });
+  });
+
+  describe('placeholders de otras HU', () => {
     // TODO(HU_FLEETOPS_INC_06): reemplazar por pruebas reales de esta HU (listar con filtros).
     it('IncidentService.list responde 501', async () => {
       await expect(

@@ -13,6 +13,7 @@ import { VEHICLES_GATEWAY } from '../src/incidents/application/ports/vehicles.ga
 import { PrismaService } from '../src/shared/prisma/prisma.service';
 
 const ASSIGNMENT_ID = '3f2b8c1e-5a7d-4e0b-9c64-1d2e3f4a5b6c';
+const INCIDENT_ID = '3f6c2a9e-1b7d-4c8e-9f0a-2d4e6f8a0b1c';
 
 describe('Incident API (e2e, sin BD real)', () => {
   let app: INestApplication<App>;
@@ -21,6 +22,7 @@ describe('Incident API (e2e, sin BD real)', () => {
     $connect: jest.fn(),
     $disconnect: jest.fn(),
     $transaction: jest.fn(),
+    incident: { findUnique: jest.fn() },
   };
 
   // Evita que el cliente HTTP real llame a ASSIGNMENTS_BASE_URL durante el e2e.
@@ -354,10 +356,65 @@ describe('Incident API (e2e, sin BD real)', () => {
     expect(res.body.errors).toEqual([{ field: 'id', code: 'invalid_format' }]);
   });
 
-  it('GET /incidents/{id} responde 501', async () => {
-    await request(app.getHttpServer())
-      .get(`/incidents/${ASSIGNMENT_ID}`)
-      .expect(501);
+  // CA HU_05: 200 con los campos que guarda el incidente, sin llamar a otros servicios.
+  it('GET /incidents/{id} responde 200 con el incidente y no llama a otros servicios', async () => {
+    prisma.incident.findUnique.mockResolvedValue({
+      id: INCIDENT_ID,
+      assignmentId: ASSIGNMENT_ID,
+      severity: 'severe',
+      description: 'Falla del motor en el km 45',
+      status: 'reported',
+      reportedAt: new Date('2026-10-28T14:30:00.000Z'),
+      createdAt: new Date('2026-10-28T14:30:05.000Z'),
+    });
+    prisma.$transaction.mockClear();
+
+    const res = await request(app.getHttpServer())
+      .get(`/incidents/${INCIDENT_ID}`)
+      .expect(200);
+
+    expect(res.body).toEqual({
+      incident_id: INCIDENT_ID,
+      assignment_id: ASSIGNMENT_ID,
+      severity: 'severe',
+      status: 'reported',
+      description: 'Falla del motor en el km 45',
+      reported_at: '2026-10-28T09:30:00.000-05:00',
+      created_at: '2026-10-28T09:30:05.000-05:00',
+    });
+    expect(prisma.incident.findUnique).toHaveBeenCalledWith({
+      where: { id: INCIDENT_ID },
+    });
+    expect(assignments.findById).not.toHaveBeenCalled();
+    expect(vehicles.findById).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // CA HU_05: incidente inexistente → 404 incident_not_found.
+  it('GET /incidents/{id} inexistente responde 404 incident_not_found', async () => {
+    prisma.incident.findUnique.mockResolvedValue(null);
+
+    const res = await request(app.getHttpServer())
+      .get(`/incidents/${INCIDENT_ID}`)
+      .expect(404);
+
+    expect(res.body).toMatchObject({
+      code: 'incident_not_found',
+      message: `No existe un incidente con id '${INCIDENT_ID}'.`,
+      path: `/incidents/${INCIDENT_ID}`,
+    });
+  });
+
+  // CA HU_05 (500): BD caída → internal_error sin trazas.
+  it('GET /incidents/{id} con la BD caída responde 500 internal_error sin trazas', async () => {
+    prisma.incident.findUnique.mockRejectedValue(new Error('ECONNREFUSED db'));
+
+    const res = await request(app.getHttpServer())
+      .get(`/incidents/${INCIDENT_ID}`)
+      .expect(500);
+
+    expect(res.body.code).toBe('internal_error');
+    expect(JSON.stringify(res.body)).not.toMatch(/ECONNREFUSED|\bat /);
   });
 
   it('GET /incidents responde 501 y valida los query params', async () => {

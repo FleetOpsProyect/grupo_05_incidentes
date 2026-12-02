@@ -1,4 +1,7 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import {
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Response } from 'express';
 import type { RequestWithJwt } from '../../shared/middleware/jwt-payload.middleware';
@@ -121,6 +124,17 @@ describe('IncidentsController', () => {
       expectedResponse,
     );
     expect(service.findById).toHaveBeenCalledWith(incident.id);
+  });
+
+  // CA HU_05: incidente inexistente → el 404 del servicio se propaga tal cual.
+  it('findById propaga el 404 incident_not_found del servicio', async () => {
+    service.findById.mockRejectedValue(
+      new NotFoundException({ code: 'incident_not_found' }),
+    );
+
+    await expect(controller.findById(incident.id)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it('list convierte filtros y arma la página', async () => {

@@ -97,3 +97,61 @@ describe('PrismaIncidentRepository.save', () => {
     );
   });
 });
+
+// HU_FLEETOPS_INC_05: la consulta por id se resuelve solo con la base de datos.
+describe('PrismaIncidentRepository.findById', () => {
+  const row = {
+    id: '11111111-1111-4111-8111-111111111111',
+    assignmentId: '22222222-2222-4222-8222-222222222222',
+    severity: 'severe',
+    description: 'Falla del motor',
+    status: 'reported',
+    reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+    createdAt: new Date('2026-10-27T14:29:56.000Z'),
+  };
+  const findUnique = jest.fn();
+  const repository = new PrismaIncidentRepository({
+    incident: { findUnique },
+  } as unknown as PrismaService);
+
+  beforeEach(() => {
+    findUnique.mockReset();
+  });
+
+  it('busca por id y mapea la fila al incidente', async () => {
+    findUnique.mockResolvedValue(row);
+
+    await expect(repository.findById(row.id)).resolves.toEqual({
+      id: row.id,
+      assignmentId: row.assignmentId,
+      severity: Severity.Severe,
+      description: 'Falla del motor',
+      status: 'reported',
+      reportedAt: row.reportedAt,
+      createdAt: row.createdAt,
+    });
+    expect(findUnique).toHaveBeenCalledWith({ where: { id: row.id } });
+  });
+
+  // El incidente no expone vehicle_id ni driver_id (ADR-10).
+  it('no incluye vehicle_id ni driver_id en el resultado', async () => {
+    findUnique.mockResolvedValue(row);
+
+    const result = await repository.findById(row.id);
+
+    expect(result).not.toHaveProperty('vehicleId');
+    expect(result).not.toHaveProperty('driverId');
+  });
+
+  it('devuelve null cuando no existe', async () => {
+    findUnique.mockResolvedValue(null);
+
+    await expect(repository.findById(row.id)).resolves.toBeNull();
+  });
+
+  it('propaga el error de la base de datos', async () => {
+    findUnique.mockRejectedValue(new Error('db down'));
+
+    await expect(repository.findById(row.id)).rejects.toThrow('db down');
+  });
+});
