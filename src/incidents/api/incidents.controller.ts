@@ -120,8 +120,8 @@ export class IncidentsController {
   @ApiOperation({ summary: 'Consultar un incidente por id' })
   @ApiOkResponse({ type: IncidentResponseDto })
   @ApiResponse({ status: 400, description: 'validation_error' })
-  @ApiResponse({ status: 404, description: 'not_found' })
-  @ApiResponse({ status: 501, description: 'not_implemented (arquetipo)' })
+  @ApiResponse({ status: 404, description: 'incident_not_found' })
+  @ApiResponse({ status: 500, description: 'internal_error' })
   async findById(
     @Param('id', parseIncidentId) id: string,
   ): Promise<IncidentResponseDto> {
