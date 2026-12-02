@@ -9,6 +9,7 @@ process.env.LOG_LEVEL = 'silent';
 
 import { AppModule } from '../src/app.module';
 import { ASSIGNMENTS_GATEWAY } from '../src/incidents/application/ports/assignments.gateway.port';
+import { VEHICLES_GATEWAY } from '../src/incidents/application/ports/vehicles.gateway.port';
 import { PrismaService } from '../src/shared/prisma/prisma.service';
 
 const ASSIGNMENT_ID = '3f2b8c1e-5a7d-4e0b-9c64-1d2e3f4a5b6c';
@@ -24,6 +25,8 @@ describe('Incident API (e2e, sin BD real)', () => {
 
   // Evita que el cliente HTTP real llame a ASSIGNMENTS_BASE_URL durante el e2e.
   const assignments = { findById: jest.fn() };
+  // Ídem para VEHICLES_BASE_URL (HU_FLEETOPS_INC_03).
+  const vehicles = { findById: jest.fn() };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -31,6 +34,8 @@ describe('Incident API (e2e, sin BD real)', () => {
       .useValue(prisma)
       .overrideProvider(ASSIGNMENTS_GATEWAY)
       .useValue(assignments)
+      .overrideProvider(VEHICLES_GATEWAY)
+      .useValue(vehicles)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -86,6 +91,8 @@ describe('Incident API (e2e, sin BD real)', () => {
 
   beforeEach(() => {
     assignments.findById.mockReset();
+    vehicles.findById.mockReset();
+    vehicles.findById.mockResolvedValue({ id: VEHICLE_ID, status: 'ACTIVE' });
     prisma.$transaction.mockReset();
   });
 
@@ -189,6 +196,64 @@ describe('Incident API (e2e, sin BD real)', () => {
   // CA HU_02 / integración: Asignaciones no responde → 503, no se guarda el incidente.
   it('POST /incidents con Asignaciones caída responde 503 dependency_unavailable', async () => {
     assignments.findById.mockRejectedValue(
+      new ServiceUnavailableException({ code: 'dependency_unavailable' }),
+    );
+
+    const res = await request(app.getHttpServer())
+      .post('/incidents')
+      .send(body)
+      .expect(503);
+
+    expect(res.body.code).toBe('dependency_unavailable');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // CA HU_03: tras validar la asignación se consulta el vehículo de la asignación.
+  it('POST /incidents consulta Vehículos con el vehicle_id de la asignación', async () => {
+    assignments.findById.mockResolvedValue(inProgress());
+    mockTransaction();
+
+    await request(app.getHttpServer())
+      .post('/incidents')
+      .send(body)
+      .expect(201);
+
+    expect(vehicles.findById).toHaveBeenCalledWith(VEHICLE_ID);
+  });
+
+  // CA HU_03: vehículo inexistente → 404 vehicle_not_found, sin guardar ni publicar.
+  it('POST /incidents con vehículo inexistente responde 404 vehicle_not_found', async () => {
+    assignments.findById.mockResolvedValue(inProgress());
+    vehicles.findById.mockResolvedValue(null);
+
+    const res = await request(app.getHttpServer())
+      .post('/incidents')
+      .send(body)
+      .expect(404);
+
+    expect(res.body).toMatchObject({
+      code: 'vehicle_not_found',
+      path: '/incidents',
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // CA HU_03: si la asignación falla, Vehículos no se consulta.
+  it('POST /incidents con asignación no in_progress no consulta Vehículos', async () => {
+    assignments.findById.mockResolvedValue(inProgress('finished'));
+
+    await request(app.getHttpServer())
+      .post('/incidents')
+      .send(body)
+      .expect(409);
+
+    expect(vehicles.findById).not.toHaveBeenCalled();
+  });
+
+  // CA HU_03 / integración: Vehículos no responde → 503, no se guarda el incidente.
+  it('POST /incidents con Vehículos caído responde 503 dependency_unavailable', async () => {
+    assignments.findById.mockResolvedValue(inProgress());
+    vehicles.findById.mockRejectedValue(
       new ServiceUnavailableException({ code: 'dependency_unavailable' }),
     );
 

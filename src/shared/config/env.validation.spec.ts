@@ -21,7 +21,25 @@ describe('envValidationSchema', () => {
       AWS_REGION: 'us-east-1',
       OUTBOX_POLL_INTERVAL_MS: 5000,
       REPORTED_AT_FUTURE_TOLERANCE_MS: 300000,
+      VEHICLES_PATH: '/vehicles/{id}',
     });
+  });
+
+  // HU_FLEETOPS_INC_03: la ruta de Vehículos es configurable y debe llevar el marcador {id}.
+  it('acepta una VEHICLES_PATH configurada y rechaza rutas sin {id} o sin barra inicial', () => {
+    const ok = envValidationSchema.validate({
+      DATABASE_URL,
+      VEHICLES_PATH: '/vehiculos/{id}',
+    });
+    expect(ok.value).toMatchObject({ VEHICLES_PATH: '/vehiculos/{id}' });
+
+    for (const bad of ['/vehicles', 'vehicles/{id}']) {
+      const { error } = envValidationSchema.validate({
+        DATABASE_URL,
+        VEHICLES_PATH: bad,
+      });
+      expect(error).toBeDefined();
+    }
   });
 
   it('acepta una tolerancia de reported_at configurada y rechaza valores inválidos', () => {

@@ -6,6 +6,7 @@ import { Severity } from '../domain/severity';
 import { CreateIncidentCommand, IncidentService } from './incident.service';
 import { AssignmentsGateway } from './ports/assignments.gateway.port';
 import { IncidentRepository } from './ports/incident.repository.port';
+import { VehiclesGateway } from './ports/vehicles.gateway.port';
 import { AssignmentInProgressValidator } from './validation/assignment-in-progress.validator';
 import { CreateIncidentContext } from './validation/create-incident.context';
 import { ReportedAtNotInFutureValidator } from './validation/reported-at-not-in-future.validator';
@@ -35,7 +36,13 @@ class FakeAssignmentValidator extends AssignmentInProgressValidator {
   }
 }
 
+const unusedVehicles: VehiclesGateway = { findById: jest.fn() };
+
 class FakeVehicleValidator extends VehicleExistsValidator {
+  constructor() {
+    super(unusedVehicles);
+  }
+
   protected override validate(): Promise<void> {
     calls.push('vehicle');
     return Promise.resolve();
@@ -53,13 +60,14 @@ describe('IncidentService', () => {
 
   function buildService(
     assignment: AssignmentInProgressValidator = new FakeAssignmentValidator(),
+    vehicle: VehicleExistsValidator = new FakeVehicleValidator(),
   ) {
     return new IncidentService(
       repository,
       new IncidentEventFactory(),
       new ReportedAtNotInFutureValidator(futureTolerance),
       assignment,
-      new FakeVehicleValidator(),
+      vehicle,
     );
   }
 
@@ -303,6 +311,52 @@ describe('IncidentService', () => {
       findById.mockRejectedValue(new Error('dependency_unavailable'));
 
       await expect(withGateway().create(command())).rejects.toThrow(
+        'dependency_unavailable',
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+  });
+
+  // HU_FLEETOPS_INC_03: la cadena real consulta Vehículos después de validar la asignación.
+  describe('create con la validación de vehículo real (HU_FLEETOPS_INC_03)', () => {
+    const findVehicle = jest.fn();
+    const withVehicles = () =>
+      buildService(
+        new FakeAssignmentValidator(),
+        new VehicleExistsValidator({ findById: findVehicle }),
+      );
+
+    beforeEach(() => {
+      findVehicle.mockReset();
+    });
+
+    // CA: tras validar la asignación consulta el vehículo de la asignación.
+    it('consulta Vehículos con el vehicle_id de la asignación y guarda si existe', async () => {
+      findVehicle.mockResolvedValue({ id: VEHICLE_ID, status: 'ACTIVE' });
+
+      await withVehicles().create(command());
+
+      expect(calls).toEqual(['assignment']);
+      expect(findVehicle).toHaveBeenCalledWith(VEHICLE_ID);
+      expect(repository.save).toHaveBeenCalledTimes(1);
+    });
+
+    // CA: vehículo inexistente → 404 vehicle_not_found, sin guardar ni publicar.
+    it('vehículo inexistente → 404 vehicle_not_found y no guarda', async () => {
+      findVehicle.mockResolvedValue(null);
+
+      await expect(withVehicles().create(command())).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'vehicle_not_found' },
+      });
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    // CA: si Vehículos no responde el 503 se propaga y no se guarda.
+    it('si Vehículos no está disponible propaga el error y no guarda', async () => {
+      findVehicle.mockRejectedValue(new Error('dependency_unavailable'));
+
+      await expect(withVehicles().create(command())).rejects.toThrow(
         'dependency_unavailable',
       );
       expect(repository.save).not.toHaveBeenCalled();
