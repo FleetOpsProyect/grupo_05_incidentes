@@ -2,7 +2,7 @@
 
 Guía revisada: `docs/Seguridad/GUIA_PRUEBAS_SEGURIDAD_ZAP_STRIX.md` (v1.0, 29/11/2026).
 Código contrastado: `develop` (2286aec) más las HU_03, HU_05 y HU_06 de la rama `feature/hu-03-05-06-security-testing`.
-Fecha de la revisión: 02/12/2026. Actualizada tras ejecutar ZAP el mismo día (ver `INFORME_ZAP.md`).
+Fecha de la revisión: 02/12/2026. Actualizada tras ejecutar ZAP y Strix el mismo día (ver `INFORME_ZAP.md` e `INFORME_STRIX.md`).
 
 La guía no se modificó. Este documento reúne lo que coincide con el código, lo que hay que corregir y lo que conviene esperar de los escáneres.
 
@@ -29,7 +29,7 @@ La guía no se modificó. Este documento reúne lo que coincide con el código, 
 4. **`--network host` no sirve con Docker Desktop sobre WSL2.** La guía solo menciona Mac y Windows. En este equipo se usa `host.docker.internal`. En Linux nativo hace falta `--add-host=host.docker.internal:host-gateway`.
 5. **Permisos del directorio de salida de ZAP.** El contenedor escribe como otro usuario; el directorio montado debe permitirlo (`chmod a+w security/zap`). Verificar con la documentación de la imagen.
 6. **Opciones de Strix.** Las fuentes no coinciden en el nombre del tope de gasto (`--max-budget` o `--max-budget-usd`); confirmar con `strix --help`. En modo headless el código de salida `2` significa "se encontraron vulnerabilidades", dato importante si se usa como compuerta de CI.
-7. **Opciones de ZAP: confirmadas** con `zap-api-scan.py -h` y `zap-baseline.py -h` en ZAP 2.17.1: `-S` (modo seguro), `-g`, `-c`, `-O` (sobrescribir el host del OpenAPI), `-J`, `-r`, `-I` y `-z` existen y se ejecutaron. Pendiente: el nombre del flag de presupuesto de Strix.
+7. **Opciones de ZAP: confirmadas** con `zap-api-scan.py -h` y `zap-baseline.py -h` en ZAP 2.17.1: `-S` (modo seguro), `-g`, `-c`, `-O` (sobrescribir el host del OpenAPI), `-J`, `-r`, `-I` y `-z` existen y se ejecutaron. Strix 1.8.0: el tope de gasto es `--max-budget USD` (alias `--max-budget-usd`), confirmado con `strix --help` y ejecutado.
 8. **Autenticidad y limitación de peticiones dependen del API Gateway**, que no está en este repositorio. Hay que documentarlas como "mitigadas en el perímetro" y no como probadas.
 9. **`strix_runs/` y los reportes pueden contener pruebas de concepto.** No se versionan (`security/.gitignore`); se copia solo lo curado al reporte.
 10. **La guía pide `scope.md` en `security/`.** Quedó escrito en esta rama y debe aprobarlo el equipo antes de la primera corrida.
@@ -47,7 +47,7 @@ Estado de cada hipótesis. "Verificado" significa observado con la sonda en proc
 | 6 | `X-Correlation-Id` sin límite de longitud | **Confirmado con Postgres real** | 100 caracteres en un POST dan 500 (con un UUID, 201): `outbox_events.correlation_id` es `VARCHAR(64)`. Ver `INFORME_ZAP.md` H8 |
 | 7 | `/metrics` y `/health` sin autenticación | **Verificado** | `/metrics` responde 200 sin credenciales. Se espera que los proteja el security group |
 | 8 | Swagger expuesto | **Inferido** | `SWAGGER_ENABLED` vale `true` por defecto; el `docker-compose.prod.yml` usa un `.env` externo que no está en el repositorio. No se probó `/docs` en la sonda |
-| 9 | `page` muy grande provoca 500 | **Refutado** | Con Postgres real no hay 500; con `page=9007199254740993` devuelve registros en vez de una página vacía (H11 del informe) |
+| 9 | `page` muy grande provoca 500 | **Confirmado (con un umbral)** | Con Postgres real: 200 hasta `page × size` ≈ 9,22 × 10¹⁸ y 500 por encima (`page=9300000000000000000&size=1`). Con `page=9007199254740993` devuelve registros en vez de una página vacía. Una primera prueba, que no llegó a ese rango, lo dio por refutado; Strix lo corrigió (H11) |
 | 10 | El payload del JWT no se verifica | **Por diseño** | `JwtPayloadMiddleware` solo decodifica (MVP). El `sub` llega al log |
 | 11 | `description` sin sanear | **Confirmado** | Se guarda tal cual (HTML, SQL) y viaja en el evento. Además un NUL (`\u0000`) o un sustituto suelto provocan 500 (H7 del informe). El riesgo de renderizado está en el consumidor |
 | 12 | `GET /incidents/{id}` y `GET /incidents` sin control de acceso | **Por diseño (MVP)** | Cualquier token válido accede; la regla "el conductor solo ve los propios" es de la fase 2 |

@@ -1,0 +1,2 @@
+id,title,severity,timestamp,file
+vuln-0001,Incident creation is not bound to the assignment's driver; requests without a valid identity create incidents on any in-progress assignment,MEDIUM,2026-12-02 20:24:29 UTC,vulnerabilities/vuln-0001.md

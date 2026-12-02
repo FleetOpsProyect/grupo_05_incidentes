@@ -10,6 +10,8 @@ Material para ejecutar la guía `GUIA_PRUEBAS_SEGURIDAD_ZAP_STRIX.md` sobre el s
 | `mocks/server.js` | Los dobles (sin dependencias, solo `GET`, datos ficticios) |
 | `strix/instruction.md` | Archivo de alcance para Strix |
 | `zap/` | Aquí quedan los reportes de ZAP |
+| `strix/results/` | Resultados curados de la corrida de Strix |
+| `INFORME_ZAP.md`, `INFORME_STRIX.md` | Informes de cada herramienta con hallazgos, evidencia y correcciones |
 
 ## 0. Requisitos
 - Docker Desktop encendido, con la integración WSL activa. Comprobar con `docker info`.

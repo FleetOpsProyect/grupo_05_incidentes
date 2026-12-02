@@ -8,8 +8,8 @@
 - ZAP no encontró vulnerabilidades de riesgo **Alto ni Medio**. El escaneo activo (inyección SQL, XSS, traversal, comandos, SSTI, XXE, Log4Shell, etc.) terminó con **0 fallos** y sin alertas de esas reglas.
 - Reportó **5 tipos de aviso de riesgo Bajo** y **3 informativos**. Todos son de configuración: cabeceras que faltan y fuga de la tecnología del servidor.
 - Los payloads de ZAP y la reproducción manual expusieron **2 defectos de robustez que ZAP no clasifica como vulnerabilidad**: el servicio responde 500 (en vez de 400) con un carácter NUL o un sustituto Unicode suelto en `description`, y con un `X-Correlation-Id` de más de 64 caracteres.
-- Una hipótesis de mi revisión previa quedó **refutada**: un `page` enorme no provoca 500.
-- Nada de esto se corrigió todavía: este informe es el insumo para la rama de correcciones (paso 10 de la guía). Falta la segunda ejecución para comparar, y Strix no se ejecutó.
+- Una hipótesis de mi revisión previa quedó **corregida por Strix**: un `page` moderadamente grande no da 500, pero sí cuando `page × size` supera el máximo de un bigint de Postgres (ver H11).
+- Nada de esto se corrigió todavía: este informe es el insumo para la rama de correcciones (paso 10 de la guía). Falta la segunda ejecución para comparar. Strix se ejecutó después: ver `INFORME_STRIX.md`, con la comparación de ambas herramientas.
 
 ## 2. Qué se ejecutó
 
@@ -44,10 +44,10 @@ Formato de la tabla de la guía (sección 8.2). La severidad de los avisos de ZA
 | H8 | **500 con `X-Correlation-Id` de más de 64 caracteres** | Revisión del esquema y reproducción manual (ZAP no lo ejerce) | Media (propuesta) | **Sí**, ver 4.2 | Acotar el valor en `resolveCorrelationId` | pendiente |
 | H9 | Swagger UI y contrato expuestos: `/docs` y `/docs-json` responden 200 sin credenciales | Reproducción manual | Baja (propuesta) | Sí | `SWAGGER_ENABLED=false` en producción; hoy el valor por defecto es `true` | pendiente |
 | H10 | `/metrics` y `/health` sin autenticación (cumple el diseño del DAS: están fuera del Gateway) | Reproducción manual | Baja (propuesta) | Sí: 200 sin credenciales; `/metrics` incluye rutas y contadores | Confirmar que el security group del puerto 3000 limita el acceso | por confirmar |
-| H11 | `page` con valores gigantes devuelve datos en vez de una página vacía (p. ej. `page=9007199254740993`) | Reproducción manual | Baja (propuesta) | Sí, ver 4.3. **No provoca 500** | Limitar `page` (`@Max`) o responder vacío si `page * size` supera el entero de 32 bits | pendiente |
+| H11 | `page` enorme: con `page=9007199254740993` devuelve datos en vez de una página vacía y, cuando `page × size` supera ≈ 9,22 × 10¹⁸, responde **500** | Reproducción manual; Strix lo reportó después y se precisó | Baja (propuesta) | Sí, ver 4.3 | Limitar `page` (`@Max`) o responder una página vacía si `page * size` no cabe en un entero seguro | pendiente |
 | H12 | Se aceptan caracteres de control (U+0001) y de inversión de texto (U+202E) en `description` | Reproducción manual | Informativa | Sí: 201 y se guardan | Valorar restringirlos si algún consumidor muestra el texto | por decidir |
 
-**Hipótesis de la revisión de la guía que no se confirmaron:** `page` enorme da 500 (refutada, ver H11) y la inyección SQL en filtros (los filtros se validan antes de llegar a la consulta: `assignment_id` exige UUID y `severity` exige el enum, con 400).
+**Hipótesis de la revisión de la guía que no se confirmaron:** la inyección SQL en filtros (los filtros se validan antes de llegar a la consulta: `assignment_id` exige UUID y `severity` exige el enum, con 400).
 
 ## 4. Evidencia y reproducción
 
@@ -84,10 +84,13 @@ Nota: Vehículos (G7) reemplaza en silencio las cabeceras que no son UUID; el ca
 
 ### 4.3 H11 · `page` gigante
 ```bash
-curl -s 'localhost:3000/incidents?page=99999999999&size=100'        # 200, content []
-curl -s 'localhost:3000/incidents?page=9007199254740993&size=100'   # 200, content con registros
+curl -s 'localhost:3000/incidents?page=99999999999&size=100'            # 200, content []
+curl -s 'localhost:3000/incidents?page=9007199254740993&size=100'       # 200, content con registros
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:3000/incidents?page=9000000000000000000&size=1'   # 200
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:3000/incidents?page=9300000000000000000&size=1'   # 500
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:3000/incidents?page=100000000000000000&size=100'  # 500
 ```
-Con `page=9007199254740993` el offset (`page * size`) supera el rango seguro de enteros y la consulta devuelve registros en vez de una página vacía. No es un 500, pero el comportamiento no es coherente. Sin autenticación, solo lectura.
+Con `page=9007199254740993` el offset supera el rango seguro de enteros de JavaScript y la consulta devuelve registros en vez de una página vacía. Cuando `page × size` supera ≈ 9,22 × 10¹⁸ (máximo de un bigint de Postgres) la consulta falla y el servicio responde 500. **Esto se confirmó tras el análisis de Strix**: mi primera prueba solo llegó hasta `page=9007199254740993` y concluí, por error, que no había 500. Sin autenticación, solo lectura.
 
 ### 4.4 Lo que ZAP probó y no encontró
 En el escaneo activo, ZAP no levantó alertas de las reglas de inyección y ataque que figuran en su reporte: SQL Injection (genérica y de tiempo para PostgreSQL, MySQL, Oracle, MsSQL e HSQL), XSS reflejado, persistente y DOM, Path Traversal, Remote File Inclusion, Remote OS Command Injection (también de tiempo), Server Side Code Injection, Server Side Template Injection (también ciega), XPath Injection, XXE, CRLF Injection, Log4Shell, Spring4Shell, Shell Shock, Buffer Overflow, Format String, Parameter Tampering y Cloud Metadata Potentially Exposed.
@@ -117,7 +120,7 @@ Tras aplicar las correcciones se vuelve a correr ZAP con los mismos comandos (`s
 
 ## 6. Limitaciones y pendientes
 
-- Solo se ejecutó ZAP. **Strix no se ejecutó**: falta decidir modelo, API key con límite de gasto y tope de presupuesto.
+- Este informe cubre solo ZAP. Strix se ejecutó más tarde, el mismo día (`INFORME_STRIX.md`).
 - No se probó autenticación ni autorización: el servicio decodifica el payload del JWT sin verificar la firma por diseño (MVP) y lo valida el API Gateway, que no está en este repositorio.
 - Entorno local con dobles: no se probó contra Asignaciones ni Vehículos reales, ni contra una instancia EC2.
 - El escaneo activo recorrió 7 URLs del contrato; no cubre la publicación de eventos hacia SNS/SQS, que no expone HTTP.

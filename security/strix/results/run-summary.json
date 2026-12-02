@@ -1,0 +1,29 @@
+{
+  "tool": "strix 1.8.0",
+  "run_name": "grupo-05-incidentes-security-sca_d129",
+  "status": "completed",
+  "start_utc": "2026-12-02T20:01:01.234063+00:00",
+  "end_utc": "2026-12-02T20:29:05.186318+00:00",
+  "scan_mode": "quick",
+  "scope_mode": "auto",
+  "model": "anthropic/claude-haiku-5-5",
+  "reasoning_effort": "medium",
+  "max_budget_usd": 5,
+  "max_turns": 100,
+  "llm_requests": 244,
+  "input_tokens": 32505136,
+  "output_tokens": 152049,
+  "cost_usd": 3.0238,
+  "agents": {
+    "Root Agent": "completed",
+    "Threat Model and Source Mapper": "failed",
+    "Dynamic Recon Mapper": "completed",
+    "Source Mapper v2": "completed",
+    "Incident Creation Logic Validator": "completed",
+    "Incident Read and Authz Validator": "completed",
+    "Headers Logging and Dependency Validator": "completed",
+    "Object Ownership BOLA Validator": "completed",
+    "Coverage Closure Validator": "completed"
+  },
+  "nota": "Corrida en dos tramos: interrumpida por saldo insuficiente de la cuenta de Anthropic y reanudada con otra cuenta. El costo acumulado incluye ambos tramos."
+}
