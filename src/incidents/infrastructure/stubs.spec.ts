@@ -1,8 +1,6 @@
 import { NotImplementedException } from '@nestjs/common';
 import { PrismaService } from '../../shared/prisma/prisma.service';
-import { OutboxPublisher } from './outbox.publisher';
 import { PrismaIncidentRepository } from './prisma-incident.repository';
-import { SnsEventPublisher } from './sns-event.publisher';
 import { VehiclesHttpClient } from './vehicles-http.client';
 
 // Mientras las HU no los implementen, los componentes de infraestructura responden 501.
@@ -24,24 +22,6 @@ describe('placeholder 501 — borrar al implementar la HU', () => {
     [
       'VehiclesHttpClient.findById',
       () => new VehiclesHttpClient().findById('v'),
-    ],
-    // TODO(HU_FLEETOPS_INC_04): reemplazar por pruebas reales de esta HU (publicación en SNS).
-    [
-      'SnsEventPublisher.publish',
-      () =>
-        new SnsEventPublisher().publish({
-          event_id: 'e',
-          event_type: 'minor_incident_reported_event',
-          occurred_at: 'now',
-          source: 'incident',
-          correlation_id: 'c',
-          data: {},
-        }),
-    ],
-    // TODO(HU_FLEETOPS_INC_04): reemplazar por pruebas reales de esta HU (publicador del outbox).
-    [
-      'OutboxPublisher.publishPending',
-      () => new OutboxPublisher().publishPending(),
     ],
   ])('%s responde 501', async (_name, call) => {
     await expect(call()).rejects.toBeInstanceOf(NotImplementedException);
