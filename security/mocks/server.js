@@ -22,6 +22,12 @@ const MISSING_VEHICLE = '00000000-0000-4000-8000-000000000404';
 
 // IDs de prueba (también citados en security/strix/instruction.md).
 const ASSIGNMENTS = {
+  // ID de ejemplo del contrato OpenAPI: así ZAP llega con sus payloads hasta la inserción en BD.
+  '3f2b8c1e-5a7d-4e0b-9c64-1d2e3f4a5b6c': {
+    status: 'in_progress',
+    vehicle_id: KNOWN_VEHICLE,
+    driver_id: KNOWN_DRIVER,
+  },
   '0b9e5d2a-7c41-4f3e-8a6d-1e2f3a4b5c6d': {
     status: 'in_progress',
     vehicle_id: KNOWN_VEHICLE,

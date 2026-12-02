@@ -4,3 +4,4 @@ strix/strix_runs/
 # Archivos de trabajo de ZAP que no son evidencia
 zap/*.tmp
 zap/*.log
+zap/zap.yaml
