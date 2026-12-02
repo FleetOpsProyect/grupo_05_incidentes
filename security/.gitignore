@@ -1,0 +1,6 @@
+# Salida de Strix: puede contener pruebas de concepto y datos de la corrida. Se versiona solo lo curado.
+strix_runs/
+strix/strix_runs/
+# Archivos de trabajo de ZAP que no son evidencia
+zap/*.tmp
+zap/*.log

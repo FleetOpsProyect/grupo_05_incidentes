@@ -1,0 +1,29 @@
+# Override para las pruebas de seguridad: añade dobles de Asignaciones y Vehículos y apunta la app a ellos.
+# Se usa junto al compose normal y SIEMPRE desde la raíz del repositorio:
+#
+#   docker compose -f docker-compose.yml -f security/docker-compose.security.yml up -d --build
+#
+# Sin los dobles, un POST /incidents válido no llega a 201/404/409 porque la app no tiene a dónde llamar.
+services:
+  mocks:
+    image: node:24.22.1-bookworm-slim
+    command: ["node", "/mocks/server.js"]
+    environment:
+      ASSIGNMENTS_PORT: "3001"
+      VEHICLES_PORT: "3002"
+      # Poner "true" para simular que Asignaciones responde IN_PROGRESS en mayúsculas.
+      ASSIGNMENT_STATUS_UPPERCASE: "false"
+    volumes:
+      - ./security/mocks:/mocks:ro
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3001/assignment/x').then(() => process.exit(0)).catch(() => process.exit(1))\""]
+      interval: 5s
+      retries: 10
+
+  app:
+    environment:
+      ASSIGNMENTS_BASE_URL: http://mocks:3001
+      VEHICLES_BASE_URL: http://mocks:3002
+    depends_on:
+      mocks:
+        condition: service_healthy
