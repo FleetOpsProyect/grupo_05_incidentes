@@ -36,6 +36,16 @@ describe('validationExceptionFactory', () => {
     ],
     ['invalid_value por rango', failure('size', 0, 'min'), 'invalid_value'],
     [
+      'invalid_format por número no convertible (NaN)',
+      failure('page', Number.NaN, 'isInt', 'min'),
+      'invalid_format',
+    ],
+    [
+      'invalid_value por rango de fechas invertido',
+      failure('reported_to', '2026-10-01T00:00:00-05:00', 'isNotBefore'),
+      'invalid_value',
+    ],
+    [
       'invalid_format',
       failure('assignment_id', '1', 'isUuid'),
       'invalid_format',

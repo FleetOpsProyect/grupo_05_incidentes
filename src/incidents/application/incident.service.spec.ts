@@ -1,4 +1,4 @@
-import { Logger, NotImplementedException } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { IncidentEventFactory } from '../domain/incident-event.factory';
@@ -416,12 +416,64 @@ describe('IncidentService', () => {
     });
   });
 
-  describe('placeholders de otras HU', () => {
-    // TODO(HU_FLEETOPS_INC_06): reemplazar por pruebas reales de esta HU (listar con filtros).
-    it('IncidentService.list responde 501', async () => {
-      await expect(
-        buildService().list({ page: 0, size: 20 }),
-      ).rejects.toBeInstanceOf(NotImplementedException);
+  // HU_FLEETOPS_INC_06: listar incidentes con filtros y paginación, solo con la base de datos.
+  describe('list (HU_FLEETOPS_INC_06)', () => {
+    const page = {
+      content: [],
+      total: 0,
+      summary: { bySeverity: { minor: 0, severe: 0 } },
+    };
+
+    // CA: los filtros y la paginación se pasan al repositorio por separado.
+    it('separa los filtros de la paginación al consultar el repositorio', async () => {
+      repository.findAll.mockResolvedValue(page);
+      const reportedFrom = new Date('2026-10-01T05:00:00.000Z');
+
+      await buildService().list({
+        assignmentId: '22222222-2222-4222-8222-222222222222',
+        severity: Severity.Severe,
+        reportedFrom,
+        page: 2,
+        size: 50,
+      });
+
+      expect(repository.findAll).toHaveBeenCalledWith(
+        {
+          assignmentId: '22222222-2222-4222-8222-222222222222',
+          severity: Severity.Severe,
+          reportedFrom,
+        },
+        2,
+        50,
+      );
+    });
+
+    // CA: sin coincidencias → página vacía con total 0, nunca 404.
+    it('sin resultados devuelve la página vacía y no lanza 404', async () => {
+      repository.findAll.mockResolvedValue(page);
+
+      await expect(buildService().list({ page: 0, size: 20 })).resolves.toEqual(
+        page,
+      );
+    });
+
+    // CA (500): un fallo de la BD se propaga; el filtro global responde internal_error.
+    it('propaga el error de la base de datos', async () => {
+      repository.findAll.mockRejectedValue(new Error('db down'));
+
+      await expect(buildService().list({ page: 0, size: 20 })).rejects.toThrow(
+        'db down',
+      );
+    });
+
+    // CA: resuelve solo con su BD: no ejecuta la cadena ni guarda.
+    it('no consulta otros servicios ni guarda nada', async () => {
+      repository.findAll.mockResolvedValue(page);
+
+      await buildService().list({ page: 0, size: 20 });
+
+      expect(calls).toEqual([]);
+      expect(repository.save).not.toHaveBeenCalled();
     });
   });
 });

@@ -49,4 +49,69 @@ describe('ListIncidentsQueryDto', () => {
 
     expect(properties).toEqual([property]);
   });
+
+  // CA: las fechas son ISO 8601 con offset; sin offset serían ambiguas.
+  it.each([
+    [
+      'reported_from sin offset',
+      { reported_from: '2026-10-01T00:00:00' },
+      'reported_from',
+    ],
+    [
+      'reported_from solo fecha',
+      { reported_from: '2026-10-01' },
+      'reported_from',
+    ],
+    [
+      'reported_to sin offset',
+      { reported_to: '2026-10-31T23:59:59' },
+      'reported_to',
+    ],
+  ])('rechaza %s', async (_name, query, property) => {
+    const { properties } = await check(query);
+
+    expect(properties).toEqual([property]);
+  });
+
+  // CA: reported_to no puede ser anterior a reported_from (se comparan instantes, no textos).
+  it('rechaza reported_to anterior a reported_from', async () => {
+    const { properties } = await check({
+      reported_from: '2026-10-31T00:00:00-05:00',
+      reported_to: '2026-10-01T00:00:00-05:00',
+    });
+
+    expect(properties).toEqual(['reported_to']);
+  });
+
+  it('compara instantes: mismo momento con distinto offset es válido', async () => {
+    const { properties } = await check({
+      reported_from: '2026-10-01T05:00:00Z',
+      reported_to: '2026-10-01T00:00:00-05:00',
+    });
+
+    expect(properties).toEqual([]);
+  });
+
+  it('acepta reported_from igual a reported_to y un solo extremo del rango', async () => {
+    expect(
+      (
+        await check({
+          reported_from: '2026-10-01T00:00:00-05:00',
+          reported_to: '2026-10-01T00:00:00-05:00',
+        })
+      ).properties,
+    ).toEqual([]);
+    expect(
+      (await check({ reported_to: '2026-10-01T00:00:00-05:00' })).properties,
+    ).toEqual([]);
+  });
+
+  it('no suma el error de rango si reported_from ya es inválida', async () => {
+    const { properties } = await check({
+      reported_from: 'ayer',
+      reported_to: '2026-10-01T00:00:00-05:00',
+    });
+
+    expect(properties).toEqual(['reported_from']);
+  });
 });

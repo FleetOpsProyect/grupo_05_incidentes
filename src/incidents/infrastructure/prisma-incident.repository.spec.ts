@@ -155,3 +155,151 @@ describe('PrismaIncidentRepository.findById', () => {
     await expect(repository.findById(row.id)).rejects.toThrow('db down');
   });
 });
+
+// HU_FLEETOPS_INC_06: listado filtrado y paginado, solo con la base de datos.
+describe('PrismaIncidentRepository.findAll', () => {
+  const row = (id: string, severity: string, reportedAt: string) => ({
+    id,
+    assignmentId: '22222222-2222-4222-8222-222222222222',
+    severity,
+    description: 'd',
+    status: 'reported',
+    reportedAt: new Date(reportedAt),
+    createdAt: new Date('2026-10-27T14:29:56.000Z'),
+  });
+  const findMany = jest.fn();
+  const count = jest.fn();
+  const groupBy = jest.fn();
+  const transaction = jest.fn();
+  const repository = new PrismaIncidentRepository({
+    incident: { findMany, count, groupBy },
+    $transaction: transaction,
+  } as unknown as PrismaService);
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    findMany.mockReturnValue('findMany');
+    count.mockReturnValue('count');
+    groupBy.mockReturnValue('groupBy');
+    transaction.mockResolvedValue([[], 0, []]);
+  });
+
+  // CA: orden reported_at descendente y paginación desde la página 0.
+  it('ordena por reported_at descendente y pagina con skip y take', async () => {
+    await repository.findAll({}, 3, 20);
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: {},
+      orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }],
+      skip: 60,
+      take: 20,
+    });
+  });
+
+  // CA: filtros assignment_id, severity y rango de fechas (ambos extremos incluidos).
+  it('aplica todos los filtros al listado, al total y al resumen', async () => {
+    const reportedFrom = new Date('2026-10-01T05:00:00.000Z');
+    const reportedTo = new Date('2026-11-01T04:59:59.000Z');
+    const filter = {
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: Severity.Severe,
+      reportedFrom,
+      reportedTo,
+    };
+
+    await repository.findAll(filter, 0, 20);
+
+    const where = {
+      assignmentId: filter.assignmentId,
+      severity: 'severe',
+      reportedAt: { gte: reportedFrom, lte: reportedTo },
+    };
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(count).toHaveBeenCalledWith({ where });
+    expect(groupBy).toHaveBeenCalledWith({
+      by: ['severity'],
+      where,
+      _count: { _all: true },
+    });
+  });
+
+  it.each([
+    [
+      'solo reported_from',
+      { reportedFrom: new Date('2026-10-01T05:00:00.000Z') },
+      { gte: new Date('2026-10-01T05:00:00.000Z') },
+    ],
+    [
+      'solo reported_to',
+      { reportedTo: new Date('2026-10-31T05:00:00.000Z') },
+      { lte: new Date('2026-10-31T05:00:00.000Z') },
+    ],
+  ])('filtra por %s', async (_name, filter, reportedAt) => {
+    await repository.findAll(filter, 0, 20);
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { reportedAt } }),
+    );
+  });
+
+  it('ejecuta las tres consultas en una sola transacción', async () => {
+    await repository.findAll({}, 0, 20);
+
+    expect(transaction).toHaveBeenCalledWith(['findMany', 'count', 'groupBy']);
+  });
+
+  // CA: content con los campos del incidente y summary sobre todos los registros del filtro.
+  it('mapea los incidentes y arma el resumen por severidad', async () => {
+    transaction.mockResolvedValue([
+      [row('a', 'severe', '2026-10-27T14:29:55.000Z')],
+      15,
+      [
+        { severity: 'minor', _count: { _all: 12 } },
+        { severity: 'severe', _count: { _all: 3 } },
+      ],
+    ]);
+
+    const page = await repository.findAll({}, 0, 20);
+
+    expect(page.total).toBe(15);
+    expect(page.summary).toEqual({ bySeverity: { minor: 12, severe: 3 } });
+    expect(page.content).toEqual([
+      {
+        id: 'a',
+        assignmentId: '22222222-2222-4222-8222-222222222222',
+        severity: Severity.Severe,
+        description: 'd',
+        status: 'reported',
+        reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+        createdAt: new Date('2026-10-27T14:29:56.000Z'),
+      },
+    ]);
+  });
+
+  // CA: sin coincidencias → content [], total 0 y conteos en 0 (nunca 404).
+  it('sin resultados devuelve contenido vacío, total 0 y conteos en 0', async () => {
+    await expect(repository.findAll({}, 0, 20)).resolves.toEqual({
+      content: [],
+      total: 0,
+      summary: { bySeverity: { minor: 0, severe: 0 } },
+    });
+  });
+
+  it('pone en 0 la severidad que no aparece en el grupo', async () => {
+    transaction.mockResolvedValue([
+      [],
+      4,
+      [{ severity: 'minor', _count: { _all: 4 } }],
+    ]);
+
+    const page = await repository.findAll({}, 0, 20);
+
+    expect(page.summary.bySeverity).toEqual({ minor: 4, severe: 0 });
+  });
+
+  it('propaga el error de la base de datos', async () => {
+    transaction.mockRejectedValue(new Error('db down'));
+
+    await expect(repository.findAll({}, 0, 20)).rejects.toThrow('db down');
+  });
+});

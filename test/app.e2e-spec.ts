@@ -22,7 +22,12 @@ describe('Incident API (e2e, sin BD real)', () => {
     $connect: jest.fn(),
     $disconnect: jest.fn(),
     $transaction: jest.fn(),
-    incident: { findUnique: jest.fn() },
+    incident: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+      groupBy: jest.fn(),
+    },
   };
 
   // Evita que el cliente HTTP real llame a ASSIGNMENTS_BASE_URL durante el e2e.
@@ -417,9 +422,174 @@ describe('Incident API (e2e, sin BD real)', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/ECONNREFUSED|\bat /);
   });
 
-  it('GET /incidents responde 501 y valida los query params', async () => {
-    await request(app.getHttpServer()).get('/incidents').expect(501);
-    await request(app.getHttpServer()).get('/incidents?size=0').expect(400);
+  // HU_FLEETOPS_INC_06: el listado resuelve solo con la base de datos (findMany + count + groupBy).
+  function mockPage(rows: unknown[], total: number, groups: unknown[]) {
+    prisma.$transaction.mockResolvedValue([rows, total, groups]);
+  }
+
+  const storedRow = {
+    id: INCIDENT_ID,
+    assignmentId: ASSIGNMENT_ID,
+    severity: 'severe',
+    description: 'Falla del motor en el km 45',
+    status: 'reported',
+    reportedAt: new Date('2026-10-28T14:30:00.000Z'),
+    createdAt: new Date('2026-10-28T14:30:05.000Z'),
+  };
+
+  // CA HU_06: 200 con {content, page, size, total, summary}; filtros y orden llegan a la consulta.
+  it('GET /incidents responde 200 con página, total y summary por severidad', async () => {
+    mockPage([storedRow], 15, [
+      { severity: 'minor', _count: { _all: 12 } },
+      { severity: 'severe', _count: { _all: 3 } },
+    ]);
+
+    const res = await request(app.getHttpServer())
+      .get('/incidents')
+      .query({
+        assignment_id: ASSIGNMENT_ID,
+        severity: 'severe',
+        reported_from: '2026-10-01T00:00:00-05:00',
+        reported_to: '2026-10-31T23:59:59-05:00',
+        page: 1,
+        size: 5,
+      })
+      .expect(200);
+
+    expect(res.body).toEqual({
+      content: [
+        {
+          incident_id: INCIDENT_ID,
+          assignment_id: ASSIGNMENT_ID,
+          severity: 'severe',
+          status: 'reported',
+          description: 'Falla del motor en el km 45',
+          reported_at: '2026-10-28T09:30:00.000-05:00',
+          created_at: '2026-10-28T09:30:05.000-05:00',
+        },
+      ],
+      page: 1,
+      size: 5,
+      total: 15,
+      summary: { by_severity: { minor: 12, severe: 3 } },
+    });
+    expect(prisma.incident.findMany).toHaveBeenCalledWith({
+      where: {
+        assignmentId: ASSIGNMENT_ID,
+        severity: 'severe',
+        reportedAt: {
+          gte: new Date('2026-10-01T05:00:00.000Z'),
+          lte: new Date('2026-11-01T04:59:59.000Z'),
+        },
+      },
+      orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }],
+      skip: 5,
+      take: 5,
+    });
+    expect(assignments.findById).not.toHaveBeenCalled();
+    expect(vehicles.findById).not.toHaveBeenCalled();
+  });
+
+  // CA HU_06: page 0 y size 20 por defecto.
+  it('GET /incidents sin parámetros usa page 0 y size 20', async () => {
+    mockPage([], 0, []);
+
+    const res = await request(app.getHttpServer())
+      .get('/incidents')
+      .expect(200);
+
+    expect(res.body).toMatchObject({ page: 0, size: 20 });
+    expect(prisma.incident.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: {}, skip: 0, take: 20 }),
+    );
+  });
+
+  // CA HU_06: sin coincidencias → 200 con content [] y total 0, nunca 404.
+  it('GET /incidents sin coincidencias responde 200 con content vacío y total 0', async () => {
+    mockPage([], 0, []);
+
+    const res = await request(app.getHttpServer())
+      .get('/incidents')
+      .query({ severity: 'minor' })
+      .expect(200);
+
+    expect(res.body).toEqual({
+      content: [],
+      page: 0,
+      size: 20,
+      total: 0,
+      summary: { by_severity: { minor: 0, severe: 0 } },
+    });
+  });
+
+  // CA HU_06: parámetros inválidos → 400 validation_error con el campo y el code.
+  it.each([
+    ['size mayor a 100', { size: 101 }, 'size', 'invalid_value'],
+    ['size en 0', { size: 0 }, 'size', 'invalid_value'],
+    ['page negativa', { page: -1 }, 'page', 'invalid_value'],
+    ['page no numérica', { page: 'x' }, 'page', 'invalid_format'],
+    [
+      'severity inválida',
+      { severity: 'critical' },
+      'severity',
+      'invalid_value',
+    ],
+    [
+      'assignment_id no UUID',
+      { assignment_id: '123' },
+      'assignment_id',
+      'invalid_format',
+    ],
+    [
+      'fecha mal formada',
+      { reported_from: 'ayer' },
+      'reported_from',
+      'invalid_format',
+    ],
+    [
+      'fecha sin offset',
+      { reported_to: '2026-10-31T23:59:59' },
+      'reported_to',
+      'invalid_format',
+    ],
+    [
+      'reported_from posterior a reported_to',
+      {
+        reported_from: '2026-10-31T00:00:00-05:00',
+        reported_to: '2026-10-01T00:00:00-05:00',
+      },
+      'reported_to',
+      'invalid_value',
+    ],
+  ])(
+    'GET /incidents con %s responde 400',
+    async (_name, query, field, code) => {
+      prisma.incident.findMany.mockClear();
+
+      const res = await request(app.getHttpServer())
+        .get('/incidents')
+        .query(query)
+        .expect(400);
+
+      expect(res.body).toMatchObject({
+        code: 'validation_error',
+        path: expect.stringContaining('/incidents'),
+      });
+      expect(res.body.errors).toEqual([{ field, code }]);
+      expect(prisma.incident.findMany).not.toHaveBeenCalled();
+    },
+  );
+
+  // CA HU_06 (500): BD caída → internal_error sin trazas.
+  it('GET /incidents con la BD caída responde 500 internal_error sin trazas', async () => {
+    prisma.$transaction.mockRejectedValue(new Error('ECONNREFUSED db'));
+
+    const res = await request(app.getHttpServer())
+      .get('/incidents')
+      .expect(500);
+
+    expect(res.body.code).toBe('internal_error');
+    expect(JSON.stringify(res.body)).not.toMatch(/ECONNREFUSED|\bat /);
   });
 
   it('GET /health responde 200 con la BD arriba y 503 si cae', async () => {
