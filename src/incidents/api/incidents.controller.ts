@@ -89,10 +89,17 @@ export class IncidentsController {
     },
   })
   @ApiResponse({ status: 400, description: 'validation_error' })
-  @ApiResponse({ status: 404, description: 'assignment_not_found' })
+  @ApiResponse({
+    status: 404,
+    description: 'assignment_not_found o vehicle_not_found',
+  })
   @ApiResponse({ status: 409, description: 'assignment_not_in_progress' })
   @ApiResponse({ status: 422, description: 'reported_at_in_future' })
   @ApiResponse({ status: 500, description: 'internal_error' })
+  @ApiResponse({
+    status: 503,
+    description: 'dependency_unavailable (Asignaciones o Vehículos)',
+  })
   async create(
     @Body() dto: CreateIncidentDto,
     @Req() req: RequestWithJwt,

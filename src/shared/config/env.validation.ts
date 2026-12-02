@@ -21,6 +21,10 @@ export const envValidationSchema = Joi.object({
 
   ASSIGNMENTS_BASE_URL: httpUrl.when('NODE_ENV', REQUIRED_IN_PRODUCTION),
   VEHICLES_BASE_URL: httpUrl.when('NODE_ENV', REQUIRED_IN_PRODUCTION),
+  // Ruta de Vehículos (G7) con el marcador {id}; configurable porque falta confirmar /vehicles vs /vehiculos.
+  VEHICLES_PATH: Joi.string()
+    .pattern(/^\/.*\{id\}/)
+    .default('/vehicles/{id}'),
   HTTP_TIMEOUT_MS: Joi.number().integer().min(100).default(3000),
   CIRCUIT_BREAKER_ERROR_THRESHOLD: Joi.number()
     .integer()
