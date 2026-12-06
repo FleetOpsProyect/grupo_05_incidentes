@@ -97,3 +97,115 @@ describe('PrismaIncidentRepository.save', () => {
     );
   });
 });
+
+// HU_FLEETOPS_INC_06: listado filtrado, paginado y con summary por severidad.
+describe('PrismaIncidentRepository.findAll', () => {
+  const prisma = {
+    incident: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+      groupBy: jest.fn(),
+    },
+  };
+  let repository: PrismaIncidentRepository;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    prisma.incident.findMany.mockResolvedValue([]);
+    prisma.incident.count.mockResolvedValue(0);
+    prisma.incident.groupBy.mockResolvedValue([]);
+    repository = new PrismaIncidentRepository(
+      prisma as unknown as PrismaService,
+    );
+  });
+
+  it('arma el where solo con los filtros presentes y pagina con orden descendente', async () => {
+    const reportedFrom = new Date('2026-10-01T00:00:00.000Z');
+    const reportedTo = new Date('2026-10-31T23:59:59.000Z');
+
+    await repository.findAll(
+      {
+        assignmentId: '22222222-2222-4222-8222-222222222222',
+        severity: Severity.Minor,
+        reportedFrom,
+        reportedTo,
+      },
+      2,
+      10,
+    );
+
+    const where = {
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: 'minor',
+      reportedAt: { gte: reportedFrom, lte: reportedTo },
+    };
+    expect(prisma.incident.findMany).toHaveBeenCalledWith({
+      where,
+      orderBy: { reportedAt: 'desc' },
+      skip: 20,
+      take: 10,
+    });
+    expect(prisma.incident.count).toHaveBeenCalledWith({ where });
+    expect(prisma.incident.groupBy).toHaveBeenCalledWith({
+      by: ['severity'],
+      where,
+      _count: { _all: true },
+    });
+  });
+
+  it('omite el where cuando no hay filtros', async () => {
+    await repository.findAll({}, 0, 20);
+
+    expect(prisma.incident.findMany).toHaveBeenCalledWith({
+      where: {},
+      orderBy: { reportedAt: 'desc' },
+      skip: 0,
+      take: 20,
+    });
+  });
+
+  it('calcula el summary sobre todos los filtrados y mapea el contenido', async () => {
+    prisma.incident.findMany.mockResolvedValue([
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        assignmentId: '22222222-2222-4222-8222-222222222222',
+        severity: 'severe',
+        description: 'Colisión',
+        status: 'reported',
+        reportedAt: new Date('2026-10-28T14:30:00.000Z'),
+        createdAt: new Date('2026-10-28T14:30:01.000Z'),
+      },
+    ]);
+    prisma.incident.count.mockResolvedValue(5);
+    prisma.incident.groupBy.mockResolvedValue([
+      { severity: 'severe', _count: { _all: 1 } },
+    ]);
+
+    const result = await repository.findAll({}, 0, 20);
+
+    expect(result.total).toBe(5);
+    // 'minor' no aparece en el groupBy y debe quedar en 0.
+    expect(result.summary.bySeverity).toEqual({ minor: 0, severe: 1 });
+    expect(result.content).toEqual<Incident[]>([
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        assignmentId: '22222222-2222-4222-8222-222222222222',
+        severity: Severity.Severe,
+        description: 'Colisión',
+        status: 'reported',
+        reportedAt: new Date('2026-10-28T14:30:00.000Z'),
+        createdAt: new Date('2026-10-28T14:30:01.000Z'),
+      },
+    ]);
+  });
+
+  it('devuelve página vacía y summary en cero sin resultados', async () => {
+    const result = await repository.findAll({}, 0, 20);
+
+    expect(result).toEqual({
+      content: [],
+      total: 0,
+      summary: { bySeverity: { minor: 0, severe: 0 } },
+    });
+  });
+});
