@@ -1,4 +1,4 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   IncidentEvent,
   IncidentReportedData,
@@ -59,11 +59,20 @@ export class PrismaIncidentRepository implements IncidentRepository {
     };
   }
 
-  // TODO(HU_FLEETOPS_INC_05): consulta por id.
-  findById(_id: string): Promise<Incident | null> {
-    return Promise.reject(
-      new NotImplementedException('PrismaIncidentRepository.findById'),
-    );
+  async findById(id: string): Promise<Incident | null> {
+    const row = await this.prisma.incident.findUnique({ where: { id } });
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      assignmentId: row.assignmentId,
+      severity: row.severity as Severity,
+      description: row.description,
+      status: 'reported',
+      reportedAt: row.reportedAt,
+      createdAt: row.createdAt,
+    };
   }
 
   async findAll(

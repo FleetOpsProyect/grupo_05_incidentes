@@ -98,6 +98,49 @@ describe('PrismaIncidentRepository.save', () => {
   });
 });
 
+// HU_FLEETOPS_INC_05: consulta de un incidente por id.
+describe('PrismaIncidentRepository.findById', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const prisma = { incident: { findUnique: jest.fn() } };
+  let repository: PrismaIncidentRepository;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    repository = new PrismaIncidentRepository(
+      prisma as unknown as PrismaService,
+    );
+  });
+
+  it('mapea la fila de la BD al incidente de dominio', async () => {
+    prisma.incident.findUnique.mockResolvedValue({
+      id,
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: 'minor',
+      description: 'Llanta pinchada',
+      status: 'reported',
+      reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+      createdAt: new Date('2026-10-27T14:29:56.000Z'),
+    });
+
+    await expect(repository.findById(id)).resolves.toEqual<Incident>({
+      id,
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: Severity.Minor,
+      description: 'Llanta pinchada',
+      status: 'reported',
+      reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+      createdAt: new Date('2026-10-27T14:29:56.000Z'),
+    });
+    expect(prisma.incident.findUnique).toHaveBeenCalledWith({ where: { id } });
+  });
+
+  it('devuelve null cuando no existe la fila', async () => {
+    prisma.incident.findUnique.mockResolvedValue(null);
+
+    await expect(repository.findById(id)).resolves.toBeNull();
+  });
+});
+
 // HU_FLEETOPS_INC_06: listado filtrado, paginado y con summary por severidad.
 describe('PrismaIncidentRepository.findAll', () => {
   const prisma = {

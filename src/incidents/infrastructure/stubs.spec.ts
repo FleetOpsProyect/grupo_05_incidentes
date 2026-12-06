@@ -1,24 +1,12 @@
 import { NotImplementedException } from '@nestjs/common';
-import { PrismaService } from '../../shared/prisma/prisma.service';
-import { PrismaIncidentRepository } from './prisma-incident.repository';
 import { VehiclesHttpClient } from './vehicles-http.client';
 
 // Mientras las HU no los implementen, los componentes de infraestructura responden 501.
 describe('placeholder 501 — borrar al implementar la HU', () => {
-  const prisma = {} as PrismaService;
-
-  it.each([
-    // TODO(HU_FLEETOPS_INC_05): reemplazar por pruebas reales de esta HU (consultar por id).
-    [
-      'PrismaIncidentRepository.findById',
-      () => new PrismaIncidentRepository(prisma).findById('i'),
-    ],
-    // TODO(HU_FLEETOPS_INC_03): reemplazar por pruebas reales de esta HU (consulta del vehículo).
-    [
-      'VehiclesHttpClient.findById',
-      () => new VehiclesHttpClient().findById('v'),
-    ],
-  ])('%s responde 501', async (_name, call) => {
-    await expect(call()).rejects.toBeInstanceOf(NotImplementedException);
+  // TODO(HU_FLEETOPS_INC_03): reemplazar por pruebas reales de esta HU (consulta del vehículo).
+  it('VehiclesHttpClient.findById responde 501', async () => {
+    await expect(new VehiclesHttpClient().findById('v')).rejects.toBeInstanceOf(
+      NotImplementedException,
+    );
   });
 });
