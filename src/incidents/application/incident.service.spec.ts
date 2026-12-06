@@ -1,4 +1,8 @@
-import { Logger, NotImplementedException } from '@nestjs/common';
+import {
+  Logger,
+  NotFoundException,
+  NotImplementedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { IncidentEventFactory } from '../domain/incident-event.factory';
@@ -309,14 +313,39 @@ describe('IncidentService', () => {
     });
   });
 
-  describe('placeholders de otras HU', () => {
-    // TODO(HU_FLEETOPS_INC_05): reemplazar por pruebas reales de esta HU (consultar por id).
-    it('IncidentService.findById responde 501', async () => {
-      await expect(buildService().findById('id')).rejects.toBeInstanceOf(
-        NotImplementedException,
-      );
+  describe('findById (HU_FLEETOPS_INC_05)', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const stored = {
+      id,
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: Severity.Minor,
+      description: 'Llanta pinchada',
+      status: 'reported' as const,
+      reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+      createdAt: new Date('2026-10-27T14:29:56.000Z'),
+    };
+
+    it('delega en el repositorio y devuelve el incidente', async () => {
+      repository.findById.mockResolvedValue(stored);
+
+      await expect(buildService().findById(id)).resolves.toEqual(stored);
+      expect(repository.findById).toHaveBeenCalledWith(id);
     });
 
+    it('lanza 404 incident_not_found cuando no existe', async () => {
+      repository.findById.mockResolvedValue(null);
+
+      const error = await buildService()
+        .findById(id)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect((error as NotFoundException).getResponse()).toEqual({
+        code: 'incident_not_found',
+      });
+    });
+  });
+
+  describe('placeholders de otras HU', () => {
     // TODO(HU_FLEETOPS_INC_06): reemplazar por pruebas reales de esta HU (listar con filtros).
     it('IncidentService.list responde 501', async () => {
       await expect(
