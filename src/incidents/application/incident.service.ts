@@ -3,9 +3,11 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   NotImplementedException,
 } from '@nestjs/common';
 import { getCorrelationId } from '../../shared/context/correlation-context';
+import { ErrorCode } from '../../shared/errors/error-catalog';
 import { Incident } from '../domain/incident';
 import { IncidentEventFactory } from '../domain/incident-event.factory';
 import { Severity } from '../domain/severity';
@@ -100,12 +102,12 @@ export class IncidentService {
     return saved;
   }
 
-  findById(_id: string): Promise<Incident> {
-    return Promise.reject(
-      new NotImplementedException(
-        'GET /incidents/{id}: TODO(HU_FLEETOPS_INC_05)',
-      ),
-    );
+  async findById(id: string): Promise<Incident> {
+    const incident = await this.repository.findById(id);
+    if (!incident) {
+      throw new NotFoundException({ code: ErrorCode.IncidentNotFound });
+    }
+    return incident;
   }
 
   list(_query: ListIncidentsQuery): Promise<IncidentPage> {

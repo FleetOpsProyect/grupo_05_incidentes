@@ -8,11 +8,6 @@ describe('placeholder 501 — borrar al implementar la HU', () => {
   const prisma = {} as PrismaService;
 
   it.each([
-    // TODO(HU_FLEETOPS_INC_05): reemplazar por pruebas reales de esta HU (consultar por id).
-    [
-      'PrismaIncidentRepository.findById',
-      () => new PrismaIncidentRepository(prisma).findById('i'),
-    ],
     // TODO(HU_FLEETOPS_INC_06): reemplazar por pruebas reales de esta HU (listar con filtros).
     [
       'PrismaIncidentRepository.findAll',

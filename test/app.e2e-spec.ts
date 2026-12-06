@@ -20,6 +20,7 @@ describe('Incident API (e2e, sin BD real)', () => {
     $connect: jest.fn(),
     $disconnect: jest.fn(),
     $transaction: jest.fn(),
+    incident: { findUnique: jest.fn() },
   };
 
   // Evita que el cliente HTTP real llame a ASSIGNMENTS_BASE_URL durante el e2e.
@@ -87,6 +88,7 @@ describe('Incident API (e2e, sin BD real)', () => {
   beforeEach(() => {
     assignments.findById.mockReset();
     prisma.$transaction.mockReset();
+    prisma.incident.findUnique.mockReset();
   });
 
   // HU_01 + HU_02, camino feliz: 201, Location y evento en outbox con vehicle_id/driver_id de la asignación.
@@ -289,10 +291,40 @@ describe('Incident API (e2e, sin BD real)', () => {
     expect(res.body.errors).toEqual([{ field: 'id', code: 'invalid_format' }]);
   });
 
-  it('GET /incidents/{id} responde 501', async () => {
-    await request(app.getHttpServer())
+  it('GET /incidents/{id} responde 200 con el incidente (HU_FLEETOPS_INC_05)', async () => {
+    prisma.incident.findUnique.mockResolvedValue({
+      id: ASSIGNMENT_ID,
+      assignmentId: ASSIGNMENT_ID,
+      severity: 'severe',
+      description: 'Falla del motor en el km 45',
+      status: 'reported',
+      reportedAt: new Date('2026-10-28T14:30:00.000Z'),
+      createdAt: new Date('2026-10-28T14:30:01.000Z'),
+    });
+
+    const res = await request(app.getHttpServer())
       .get(`/incidents/${ASSIGNMENT_ID}`)
-      .expect(501);
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      incident_id: ASSIGNMENT_ID,
+      assignment_id: ASSIGNMENT_ID,
+      severity: 'severe',
+      status: 'reported',
+    });
+    expect(prisma.incident.findUnique).toHaveBeenCalledWith({
+      where: { id: ASSIGNMENT_ID },
+    });
+  });
+
+  it('GET /incidents/{id} responde 404 incident_not_found si no existe', async () => {
+    prisma.incident.findUnique.mockResolvedValue(null);
+
+    const res = await request(app.getHttpServer())
+      .get(`/incidents/${ASSIGNMENT_ID}`)
+      .expect(404);
+
+    expect(res.body.code).toBe('incident_not_found');
   });
 
   it('GET /incidents responde 501 y valida los query params', async () => {
