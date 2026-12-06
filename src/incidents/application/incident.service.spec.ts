@@ -1,8 +1,4 @@
-import {
-  Logger,
-  NotFoundException,
-  NotImplementedException,
-} from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { IncidentEventFactory } from '../domain/incident-event.factory';
@@ -345,12 +341,39 @@ describe('IncidentService', () => {
     });
   });
 
-  describe('placeholders de otras HU', () => {
-    // TODO(HU_FLEETOPS_INC_06): reemplazar por pruebas reales de esta HU (listar con filtros).
-    it('IncidentService.list responde 501', async () => {
-      await expect(
-        buildService().list({ page: 0, size: 20 }),
-      ).rejects.toBeInstanceOf(NotImplementedException);
+  describe('list (HU_FLEETOPS_INC_06)', () => {
+    it('separa paginación de filtros y delega en repository.findAll', async () => {
+      const pageResult = {
+        content: [],
+        total: 0,
+        summary: {
+          bySeverity: { [Severity.Minor]: 0, [Severity.Severe]: 0 },
+        },
+      };
+      repository.findAll.mockResolvedValue(pageResult);
+      const reportedFrom = new Date('2026-10-01T00:00:00.000Z');
+      const reportedTo = new Date('2026-10-31T23:59:59.000Z');
+
+      const result = await buildService().list({
+        assignmentId: '22222222-2222-4222-8222-222222222222',
+        severity: Severity.Minor,
+        reportedFrom,
+        reportedTo,
+        page: 2,
+        size: 10,
+      });
+
+      expect(result).toBe(pageResult);
+      expect(repository.findAll).toHaveBeenCalledWith(
+        {
+          assignmentId: '22222222-2222-4222-8222-222222222222',
+          severity: Severity.Minor,
+          reportedFrom,
+          reportedTo,
+        },
+        2,
+        10,
+      );
     });
   });
 });

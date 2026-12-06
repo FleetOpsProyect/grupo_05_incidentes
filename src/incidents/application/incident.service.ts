@@ -4,7 +4,6 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  NotImplementedException,
 } from '@nestjs/common';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { ErrorCode } from '../../shared/errors/error-catalog';
@@ -110,9 +109,8 @@ export class IncidentService {
     return incident;
   }
 
-  list(_query: ListIncidentsQuery): Promise<IncidentPage> {
-    return Promise.reject(
-      new NotImplementedException('GET /incidents: TODO(HU_FLEETOPS_INC_06)'),
-    );
+  list(query: ListIncidentsQuery): Promise<IncidentPage> {
+    const { page, size, ...filter } = query;
+    return this.repository.findAll(filter, page, size);
   }
 }
