@@ -108,9 +108,8 @@ export class IncidentService {
     );
   }
 
-  list(_query: ListIncidentsQuery): Promise<IncidentPage> {
-    return Promise.reject(
-      new NotImplementedException('GET /incidents: TODO(HU_FLEETOPS_INC_06)'),
-    );
+  list(query: ListIncidentsQuery): Promise<IncidentPage> {
+    const { page, size, ...filter } = query;
+    return this.repository.findAll(filter, page, size);
   }
 }

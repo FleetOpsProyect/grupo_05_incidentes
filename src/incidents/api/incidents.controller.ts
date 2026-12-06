@@ -125,7 +125,6 @@ export class IncidentsController {
   @ApiOperation({ summary: 'Listar incidentes con filtros y paginación' })
   @ApiOkResponse({ type: IncidentListResponseDto })
   @ApiResponse({ status: 400, description: 'validation_error' })
-  @ApiResponse({ status: 501, description: 'not_implemented (arquetipo)' })
   async list(
     @Query() query: ListIncidentsQueryDto,
   ): Promise<IncidentListResponseDto> {

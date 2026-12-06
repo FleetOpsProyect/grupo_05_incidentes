@@ -13,11 +13,6 @@ describe('placeholder 501 — borrar al implementar la HU', () => {
       'PrismaIncidentRepository.findById',
       () => new PrismaIncidentRepository(prisma).findById('i'),
     ],
-    // TODO(HU_FLEETOPS_INC_06): reemplazar por pruebas reales de esta HU (listar con filtros).
-    [
-      'PrismaIncidentRepository.findAll',
-      () => new PrismaIncidentRepository(prisma).findAll({}, 0, 20),
-    ],
     // TODO(HU_FLEETOPS_INC_03): reemplazar por pruebas reales de esta HU (consulta del vehículo).
     [
       'VehiclesHttpClient.findById',

@@ -20,6 +20,11 @@ describe('Incident API (e2e, sin BD real)', () => {
     $connect: jest.fn(),
     $disconnect: jest.fn(),
     $transaction: jest.fn(),
+    incident: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+      groupBy: jest.fn(),
+    },
   };
 
   // Evita que el cliente HTTP real llame a ASSIGNMENTS_BASE_URL durante el e2e.
@@ -87,6 +92,9 @@ describe('Incident API (e2e, sin BD real)', () => {
   beforeEach(() => {
     assignments.findById.mockReset();
     prisma.$transaction.mockReset();
+    prisma.incident.findMany.mockReset();
+    prisma.incident.count.mockReset();
+    prisma.incident.groupBy.mockReset();
   });
 
   // HU_01 + HU_02, camino feliz: 201, Location y evento en outbox con vehicle_id/driver_id de la asignación.
@@ -295,8 +303,42 @@ describe('Incident API (e2e, sin BD real)', () => {
       .expect(501);
   });
 
-  it('GET /incidents responde 501 y valida los query params', async () => {
-    await request(app.getHttpServer()).get('/incidents').expect(501);
+  it('GET /incidents responde 200 con la página y el summary (HU_FLEETOPS_INC_06)', async () => {
+    prisma.incident.findMany.mockResolvedValue([
+      {
+        id: ASSIGNMENT_ID,
+        assignmentId: ASSIGNMENT_ID,
+        severity: 'severe',
+        description: 'Falla del motor en el km 45',
+        status: 'reported',
+        reportedAt: new Date('2026-10-28T14:30:00.000Z'),
+        createdAt: new Date('2026-10-28T14:30:01.000Z'),
+      },
+    ]);
+    prisma.incident.count.mockResolvedValue(5);
+    prisma.incident.groupBy.mockResolvedValue([
+      { severity: 'minor', _count: { _all: 4 } },
+      { severity: 'severe', _count: { _all: 1 } },
+    ]);
+
+    const res = await request(app.getHttpServer())
+      .get('/incidents?page=0&size=20')
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      page: 0,
+      size: 20,
+      total: 5,
+      summary: { by_severity: { minor: 4, severe: 1 } },
+    });
+    expect(res.body.content).toHaveLength(1);
+    expect(res.body.content[0]).toMatchObject({
+      incident_id: ASSIGNMENT_ID,
+      severity: 'severe',
+    });
+  });
+
+  it('GET /incidents valida los query params (size=0 → 400)', async () => {
     await request(app.getHttpServer()).get('/incidents?size=0').expect(400);
   });
 

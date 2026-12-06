@@ -11,6 +11,7 @@ import {
   IncidentRepository,
 } from '../application/ports/incident.repository.port';
 import { PrismaService } from '../../shared/prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 
 @Injectable()
 export class PrismaIncidentRepository implements IncidentRepository {
@@ -65,14 +66,61 @@ export class PrismaIncidentRepository implements IncidentRepository {
     );
   }
 
-  // TODO(HU_FLEETOPS_INC_06): listado filtrado y paginado, con el conteo por severidad (summary).
-  findAll(
-    _filter: IncidentFilter,
-    _page: number,
-    _size: number,
+  async findAll(
+    filter: IncidentFilter,
+    page: number,
+    size: number,
   ): Promise<IncidentPage> {
-    return Promise.reject(
-      new NotImplementedException('PrismaIncidentRepository.findAll'),
-    );
+    const where: Prisma.IncidentWhereInput = {};
+    if (filter.assignmentId) {
+      where.assignmentId = filter.assignmentId;
+    }
+    if (filter.severity) {
+      where.severity = filter.severity;
+    }
+    if (filter.reportedFrom || filter.reportedTo) {
+      where.reportedAt = {
+        ...(filter.reportedFrom ? { gte: filter.reportedFrom } : {}),
+        ...(filter.reportedTo ? { lte: filter.reportedTo } : {}),
+      };
+    }
+
+    // El summary cuenta todos los registros filtrados, no solo la página (puerto IncidentPage).
+    const [rows, total, grouped] = await Promise.all([
+      this.prisma.incident.findMany({
+        where,
+        orderBy: { reportedAt: 'desc' },
+        skip: page * size,
+        take: size,
+      }),
+      this.prisma.incident.count({ where }),
+      this.prisma.incident.groupBy({
+        by: ['severity'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const bySeverity: Record<Severity, number> = {
+      [Severity.Minor]: 0,
+      [Severity.Severe]: 0,
+    };
+    for (const group of grouped) {
+      bySeverity[group.severity as Severity] = group._count._all;
+    }
+
+    return {
+      content: rows.map((row) => ({
+        id: row.id,
+        assignmentId: row.assignmentId,
+        severity: row.severity as Severity,
+        description: row.description,
+        status: 'reported',
+        reportedAt: row.reportedAt,
+        createdAt: row.createdAt,
+      })),
+      total,
+      summary: { bySeverity },
+    };
   }
 }
