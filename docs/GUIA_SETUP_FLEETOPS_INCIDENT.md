@@ -228,8 +228,10 @@ DATABASE_URL=postgresql://incident:incident@localhost:5432/incident?schema=publi
 ASSIGNMENTS_BASE_URL=http://localhost:3001
 VEHICLES_BASE_URL=http://localhost:3002
 HTTP_TIMEOUT_MS=3000
+HTTP_AGENT_MAX_SOCKETS=10
 CIRCUIT_BREAKER_ERROR_THRESHOLD=50
-CIRCUIT_BREAKER_RESET_TIMEOUT_MS=10000
+CIRCUIT_BREAKER_RESET_TIMEOUT_MS=30000
+DB_POOL_MAX=10
 AWS_REGION=us-east-1
 SNS_TOPIC_ARN=arn:aws:sns:us-east-1:000000000000:incident-events
 AWS_ENDPOINT_URL=http://localhost:4566     # solo local (LocalStack); vacío en EC2

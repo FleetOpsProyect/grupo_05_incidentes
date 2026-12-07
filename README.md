@@ -69,9 +69,12 @@ Se validan con Joi al arrancar (`src/shared/config/env.validation.ts`); la plant
 | `DATABASE_URL` | URL `postgresql://` · **obligatoria** | — |
 | `NODE_ENV`, `PORT`, `TZ`, `SWAGGER_ENABLED`, `LOG_LEVEL` | `LOG_LEVEL`: fatal, error, warn, info, debug, trace, silent | development, 3000, America/Bogota, true, info |
 | `ASSIGNMENTS_BASE_URL`, `VEHICLES_BASE_URL` | URL http/https · **obligatorias en producción** | — |
-| `HTTP_TIMEOUT_MS` | entero ≥ 100 | 3000 |
+| `VEHICLES_ROUTE` | ruta que empieza por `/` (pendiente de confirmar con Vehículos) | `/vehicles` |
+| `HTTP_TIMEOUT_MS` | entero ≥ 100 · menor que el timeout del circuit breaker | 3000 |
+| `HTTP_AGENT_MAX_SOCKETS` | entero ≥ 1 · bulkhead por agente HTTP | 10 |
 | `CIRCUIT_BREAKER_ERROR_THRESHOLD` | entero 1–100 | 50 |
-| `CIRCUIT_BREAKER_RESET_TIMEOUT_MS` | entero ≥ 1000 | 10000 |
+| `CIRCUIT_BREAKER_RESET_TIMEOUT_MS` | entero ≥ 1000 | 30000 |
+| `DB_POOL_MAX` | entero ≥ 1 · bulkhead del pool de PostgreSQL | 10 |
 | `AWS_REGION` | texto | us-east-1 |
 | `SNS_TOPIC_ARN` | `arn:aws:sns:<región>:<12 dígitos>:fleetops_incident_events` · **obligatoria en producción** | — |
 | `AWS_ENDPOINT_URL` | URL o vacío; solo local con LocalStack | — |
@@ -151,8 +154,17 @@ Para simular la caída de SNS: `docker compose stop localstack`, inserta otro ev
 - `route` es la ruta del controlador (`/incidents/:id`), nunca la URL con el id. `/metrics` y `/health` no se miden.
 - Ninguna métrica lleva `description` ni identificadores del incidente o de personas.
 - La capa de aplicación usa el puerto `IncidentMetrics` (`application/ports/incident-metrics.port.ts`); el adaptador es `PrometheusIncidentMetrics` (`src/metrics`). Si una métrica falla, el error queda en el log (`metric_record_failed`) y la petición se atiende igual.
-- `circuit_breaker_state` arranca en 0 para `assignments` y `vehicles`. HU_FLEETOPS_INC_07 debe llamar a `setCircuitBreakerState` en los eventos `open`, `halfOpen` y `close` del breaker.
+- `circuit_breaker_state` arranca en 0 para `assignments` y `vehicles`; el breaker lo actualiza en `open` (2), `halfOpen` (1) y `close` (0).
 - `outbox_pending_events` solo se actualiza mientras el sondeo del outbox está activo (con `SNS_TOPIC_ARN` configurado).
+
+## Resiliencia de dependencias (HU_FLEETOPS_INC_07)
+
+- **Timeout:** las llamadas a Asignaciones y Vehículos usan `HTTP_TIMEOUT_MS` (3 s por defecto). El `timeout` de opossum queda `HTTP_TIMEOUT_MS + 1 s`, así que axios corta primero.
+- **Circuit breaker:** cada dependencia tiene su propio breaker de `opossum`. Con `CIRCUIT_BREAKER_ERROR_THRESHOLD` (50 % inicial) el circuito se abre y responde `503 dependency_unavailable` sin invocar a la dependencia; tras `CIRCUIT_BREAKER_RESET_TIMEOUT_MS` (30 s) deja pasar una llamada de prueba.
+- **Bulkhead:** cada dependencia tiene su propio `HttpService`, agente HTTP y `maxSockets` (`HTTP_AGENT_MAX_SOCKETS`, 10 inicial). PostgreSQL (`DB_POOL_MAX`) y el cliente de SNS son independientes entre sí.
+- **Sin efectos secundarios:** un `503` ocurre en la validación, antes de guardar el incidente o publicar el evento.
+- **Trazabilidad:** cada fallo se registra con `dependency` y `correlation_id`; nunca con la descripción ni el token.
+- `GET /incidents/{id}`, `GET /incidents` y `/health` no dependen de Asignaciones ni de Vehículos, por lo que siguen respondiendo si esas dependencias caen.
 
 Prometheus, node_exporter y Grafana (dashboard y alertas) se despliegan con los archivos de [`monitoring/`](monitoring/README.md).
 
@@ -167,7 +179,7 @@ src/health · src/metrics                                · /health y /metrics
 prisma/                                                 · schema y migraciones
 ```
 
-Lo que aún no tiene HU (por ejemplo el cliente HTTP de Vehículos y las consultas de `PrismaIncidentRepository`) son stubs marcados con `TODO(HU_FLEETOPS_INC_xx)`.
+Los clientes HTTP de Asignaciones y Vehículos ya aplican timeout, circuit breaker y bulkhead (HU_FLEETOPS_INC_07). Lo que aún no tiene HU (por ejemplo la validación de existencia de vehículo y las consultas de `PrismaIncidentRepository`) son stubs marcados con `TODO(HU_FLEETOPS_INC_xx)`.
 
 ## Base de datos compartida
 

@@ -1,14 +1,21 @@
 import { HttpService } from '@nestjs/axios';
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isAxiosError } from 'axios';
+import type CircuitBreaker from 'opossum';
 import { firstValueFrom } from 'rxjs';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { ErrorCode } from '../../shared/errors/error-catalog';
 import {
+  INCIDENT_METRICS,
+  type IncidentMetrics,
+} from '../application/ports/incident-metrics.port';
+import {
   AssignmentsGateway,
   AssignmentSummary,
 } from '../application/ports/assignments.gateway.port';
+import { ASSIGNMENTS_HTTP } from './http-clients.providers';
+import { createDependencyCircuitBreaker } from './resilience/dependency-circuit-breaker';
 
 // Forma de la respuesta de Asignaciones (G2) que usa Incidentes. Supuesto pendiente de confirmar con G2.
 interface AssignmentResponse {
@@ -19,15 +26,33 @@ interface AssignmentResponse {
 
 // Adaptador / capa anticorrupción: traduce la respuesta de Asignaciones al modelo interno.
 // Solo hace GET: Asignaciones es la única autoridad sobre la asignación.
-// TODO(HU_FLEETOPS_INC_07): circuit breaker (opossum) y bulkhead (agente HTTP con maxSockets propio).
+// HU_FLEETOPS_INC_07: circuit breaker (opossum) y bulkhead (agente HTTP con maxSockets propio).
 @Injectable()
 export class AssignmentsHttpClient implements AssignmentsGateway {
+  private readonly logger = new Logger(AssignmentsHttpClient.name);
+  private readonly breaker: CircuitBreaker<[string], AssignmentSummary | null>;
+
   constructor(
-    private readonly http: HttpService,
+    @Inject(ASSIGNMENTS_HTTP) private readonly http: HttpService,
     private readonly config: ConfigService,
-  ) {}
+    @Inject(INCIDENT_METRICS) private readonly metrics: IncidentMetrics,
+  ) {
+    this.breaker = createDependencyCircuitBreaker(
+      (id: string) => this.request(id),
+      { dependency: 'assignments', config, metrics, logger: this.logger },
+    );
+  }
 
   async findById(id: string): Promise<AssignmentSummary | null> {
+    try {
+      return await this.breaker.fire(id);
+    } catch {
+      // Timeout, error de red, 5xx/4xx, respuesta inválida o circuito abierto.
+      throw this.unavailable();
+    }
+  }
+
+  private async request(id: string): Promise<AssignmentSummary | null> {
     const baseUrl = this.config.getOrThrow<string>('ASSIGNMENTS_BASE_URL');
     const correlationId = getCorrelationId();
 
