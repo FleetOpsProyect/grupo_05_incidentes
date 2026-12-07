@@ -43,6 +43,9 @@ jobs:
   sonarcloud:
     name: sonarcloud
     needs: build-and-test
+    # SonarCloud solo analiza la rama principal del proyecto (plan actual) y esa rama es `develop`.
+    # Por eso el análisis y el Quality Gate se evalúan únicamente en los push a develop.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
