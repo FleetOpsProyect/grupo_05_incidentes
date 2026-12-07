@@ -8,7 +8,7 @@ Cubre el criterio 6 de HU_FLEETOPS_INC_09: Prometheus recolecta `GET /metrics` d
 | node_exporter | `prom/node-exporter:v1.13.1` | 9100 | Red del host; no se abre en el security group |
 | Grafana | `grafana/grafana:13.3.2` | 3001 | Abrir en el security group solo a las IP del equipo |
 
-Prometheus guarda 7 días de datos. Los tres contenedores suman un límite de 576 MB de memoria.
+Prometheus guarda 7 días de datos. Los tres contenedores suman un límite de 832 MB de memoria. Grafana 13 necesita 512 MB: con 256 MB no termina de arrancar.
 
 ## Archivos
 
