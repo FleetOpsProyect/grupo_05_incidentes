@@ -1,7 +1,10 @@
 name: CD
 
-# Solo despliega después de que el workflow CI (incluido el Quality Gate de SonarCloud)
-# termine con éxito sobre un push a main (DAS v3.2, sección 5 y ADR-12).
+# Solo despliega después de que el workflow CI termine con éxito sobre un push a main
+# (DAS v3.2, sección 5 y ADR-12).
+# Política de Quality Gate: SonarCloud se evalúa en la rama `develop` (rama principal del proyecto
+# en SonarCloud). La promoción develop -> main asume que el gate ya pasó en develop; el CI de main
+# ejecuta build/lint/tests pero no re-evalúa Sonar.
 # Inactivo hasta definir la variable de repositorio CD_ENABLED=true
 # (Settings → Secrets and variables → Actions → Variables) y los secretos de la guía §14.1.
 on:
