@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { EventPublisher } from '../application/ports/event.publisher.port';
+import { IncidentMetrics } from '../application/ports/incident-metrics.port';
 import {
   OUTBOX_INTERVAL_NAME,
   OUTBOX_MAX_BACKOFF_MS,
@@ -30,7 +31,9 @@ function pending(
 describe('OutboxPublisher', () => {
   let queryRaw: jest.Mock;
   let update: jest.Mock;
+  let count: jest.Mock;
   let publish: jest.Mock;
+  let metrics: jest.Mocked<IncidentMetrics>;
   let log: jest.SpyInstance;
   let warn: jest.SpyInstance;
   let error: jest.SpyInstance;
@@ -42,6 +45,14 @@ describe('OutboxPublisher', () => {
     jest.useFakeTimers({ now: NOW });
     queryRaw = jest.fn().mockResolvedValue([pending()]);
     update = jest.fn().mockResolvedValue({});
+    count = jest.fn().mockResolvedValue(0);
+    metrics = {
+      incidentRegistered: jest.fn(),
+      eventPublished: jest.fn(),
+      eventFailed: jest.fn(),
+      setOutboxPending: jest.fn(),
+      setCircuitBreakerState: jest.fn(),
+    };
     publish = jest.fn().mockResolvedValue('msg-1');
     log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
@@ -56,7 +67,7 @@ describe('OutboxPublisher', () => {
     outbox = new OutboxPublisher(
       {
         $queryRaw: queryRaw,
-        outboxEvent: { update },
+        outboxEvent: { update, count },
       } as unknown as PrismaService,
       { publish } as EventPublisher,
       {
@@ -64,6 +75,7 @@ describe('OutboxPublisher', () => {
         getOrThrow: (key: string) => env[key],
       } as unknown as ConfigService,
       scheduler,
+      metrics,
     );
   });
 
@@ -150,6 +162,37 @@ describe('OutboxPublisher', () => {
       );
     },
   );
+
+  // HU_FLEETOPS_INC_09: events_published_total y events_failed_total por tipo de evento.
+  it('cuenta el evento publicado por tipo', async () => {
+    await outbox.publishPending();
+
+    expect(metrics.eventPublished).toHaveBeenCalledWith(
+      'severe_incident_reported_event',
+    );
+    expect(metrics.eventFailed).not.toHaveBeenCalled();
+  });
+
+  it('cuenta el intento fallido por tipo', async () => {
+    publish.mockRejectedValue(new Error('SNS caído'));
+
+    await outbox.publishPending();
+
+    expect(metrics.eventFailed).toHaveBeenCalledWith(
+      'severe_incident_reported_event',
+    );
+    expect(metrics.eventPublished).not.toHaveBeenCalled();
+  });
+
+  // HU_FLEETOPS_INC_09: outbox_pending_events refleja lo que queda sin publicar tras el ciclo.
+  it('actualiza los pendientes del outbox al terminar cada ciclo', async () => {
+    count.mockResolvedValue(3);
+
+    await outbox.runCycle();
+
+    expect(count).toHaveBeenCalledWith({ where: { publishedAt: null } });
+    expect(metrics.setOutboxPending).toHaveBeenCalledWith(3);
+  });
 
   it('trunca last_error a 500 caracteres', async () => {
     publish.mockRejectedValue(new Error('x'.repeat(2000)));
