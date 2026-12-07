@@ -7,7 +7,7 @@
   ],
   "timezone": "America/Bogota",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "graphTooltip": 1,
   "refresh": "30s",
@@ -113,8 +113,8 @@
     },
     {
       "type": "stat",
-      "title": "Peticiones por segundo",
-      "description": "",
+      "title": "Peticiones/s",
+      "description": "Peticiones por segundo",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -237,8 +237,8 @@
     },
     {
       "type": "stat",
-      "title": "p95 POST /incidents",
-      "description": "Meta del DAS: menos de 500 ms.",
+      "title": "p95 POST",
+      "description": "p95 POST /incidents. Meta del DAS: menos de 500 ms.",
       "id": 5,
       "datasource": {
         "type": "prometheus",
@@ -279,7 +279,8 @@
             ]
           },
           "mappings": [],
-          "decimals": 3
+          "decimals": 3,
+          "noValue": "sin tráfico"
         },
         "overrides": []
       },
@@ -299,8 +300,8 @@
     },
     {
       "type": "stat",
-      "title": "p95 GET /incidents/{id}",
-      "description": "Meta del DAS: menos de 200 ms.",
+      "title": "p95 GET por id",
+      "description": "p95 GET /incidents/{id}. Meta del DAS: menos de 200 ms.",
       "id": 6,
       "datasource": {
         "type": "prometheus",
@@ -341,7 +342,8 @@
             ]
           },
           "mappings": [],
-          "decimals": 3
+          "decimals": 3,
+          "noValue": "sin tráfico"
         },
         "overrides": []
       },
@@ -361,8 +363,8 @@
     },
     {
       "type": "stat",
-      "title": "Eventos pendientes (outbox)",
-      "description": "Eventos de outbox_events aún sin publicar en SNS.",
+      "title": "Outbox pendiente",
+      "description": "Eventos pendientes (outbox). Eventos de outbox_events aún sin publicar en SNS.",
       "id": 7,
       "datasource": {
         "type": "prometheus",
@@ -426,8 +428,8 @@
     },
     {
       "type": "stat",
-      "title": "Breaker: Asignaciones",
-      "description": "",
+      "title": "Breaker asign.",
+      "description": "Breaker: Asignaciones",
       "id": 8,
       "datasource": {
         "type": "prometheus",
@@ -509,8 +511,8 @@
     },
     {
       "type": "stat",
-      "title": "Breaker: Vehículos",
-      "description": "",
+      "title": "Breaker vehíc.",
+      "description": "Breaker: Vehículos",
       "id": 9,
       "datasource": {
         "type": "prometheus",
@@ -782,7 +784,8 @@
               "group": "A"
             }
           },
-          "min": 0
+          "min": 0,
+          "noValue": "Sin registros todavía"
         },
         "overrides": []
       },
@@ -846,7 +849,8 @@
             "showPoints": "never",
             "spanNulls": true
           },
-          "min": 0
+          "min": 0,
+          "noValue": "Sin registros todavía"
         },
         "overrides": []
       },
@@ -1249,7 +1253,8 @@
         "defaults": {
           "custom": {
             "align": "auto"
-          }
+          },
+          "noValue": "Sin alertas activas"
         },
         "overrides": []
       },
