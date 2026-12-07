@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import {
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { getCorrelationId } from '../../shared/context/correlation-context';
 import { ErrorCode } from '../../shared/errors/error-catalog';
 import { Incident } from '../domain/incident';
 import { IncidentEventFactory } from '../domain/incident-event.factory';
 import { Severity } from '../domain/severity';
+import {
+  INCIDENT_METRICS,
+  type IncidentMetrics,
+} from './ports/incident-metrics.port';
 import {
   INCIDENT_REPOSITORY,
   IncidentFilter,
@@ -47,6 +46,7 @@ export class IncidentService {
     reportedAtValidator: ReportedAtNotInFutureValidator,
     assignmentValidator: AssignmentInProgressValidator,
     vehicleValidator: VehicleExistsValidator,
+    @Inject(INCIDENT_METRICS) private readonly metrics: IncidentMetrics,
   ) {
     // Orden de la cadena: fecha (sin llamadas externas) → asignación → vehículo.
     reportedAtValidator.setNext(assignmentValidator).setNext(vehicleValidator);
@@ -88,6 +88,7 @@ export class IncidentService {
     );
 
     const saved = await this.repository.save(incident, event);
+    this.metrics.incidentRegistered(saved.severity);
 
     // Sin la descripción completa ni el token (HU_FLEETOPS_INC_01, trazabilidad).
     this.logger.log({

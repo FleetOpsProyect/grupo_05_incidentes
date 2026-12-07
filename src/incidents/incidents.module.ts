@@ -1,6 +1,7 @@
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { MetricsModule } from '../metrics/metrics.module';
 import { IncidentsController } from './api/incidents.controller';
 import { IncidentService } from './application/incident.service';
 import { ASSIGNMENTS_GATEWAY } from './application/ports/assignments.gateway.port';
@@ -25,6 +26,7 @@ import { VehiclesHttpClient } from './infrastructure/vehicles-http.client';
         timeout: config.get<number>('HTTP_TIMEOUT_MS'),
       }),
     }),
+    MetricsModule,
   ],
   controllers: [IncidentsController],
   providers: [

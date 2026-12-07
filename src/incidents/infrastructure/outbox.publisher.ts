@@ -12,6 +12,10 @@ import {
   EVENT_PUBLISHER,
   type EventPublisher,
 } from '../application/ports/event.publisher.port';
+import {
+  INCIDENT_METRICS,
+  type IncidentMetrics,
+} from '../application/ports/incident-metrics.port';
 import { IncidentEvent } from '../domain/events/incident-event';
 import { toBogotaIso } from '../domain/incident';
 
@@ -62,6 +66,7 @@ export class OutboxPublisher implements OnModuleInit, OnModuleDestroy {
     @Inject(EVENT_PUBLISHER) private readonly publisher: EventPublisher,
     private readonly config: ConfigService,
     private readonly scheduler: SchedulerRegistry,
+    @Inject(INCIDENT_METRICS) private readonly metrics: IncidentMetrics,
   ) {}
 
   // @Interval no puede leer la configuración: el intervalo se registra al iniciar el módulo.
@@ -97,6 +102,10 @@ export class OutboxPublisher implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       await this.publishPending();
+      // Pendientes reales tras el ciclo: es la señal de alerta si SNS lleva tiempo caído.
+      this.metrics.setOutboxPending(
+        await this.prisma.outboxEvent.count({ where: { publishedAt: null } }),
+      );
     } catch (error) {
       // Un fallo de la BD no debe tumbar el proceso: se reintenta en el siguiente turno.
       this.logger.error({
@@ -155,9 +164,12 @@ export class OutboxPublisher implements OnModuleInit, OnModuleDestroy {
     try {
       messageId = await this.publisher.publish(toEnvelope(row));
     } catch (error) {
+      this.metrics.eventFailed(row.eventType);
       await this.scheduleRetry(row, describeError(error));
       return;
     }
+
+    this.metrics.eventPublished(row.eventType);
 
     this.logger.log({
       event: 'outbox_event_published',
