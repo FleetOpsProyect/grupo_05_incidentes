@@ -1,0 +1,104 @@
+# Alertas de HU_FLEETOPS_INC_09. Los umbrales de latencia son las metas del DAS:
+# p95 de POST /incidents < 500 ms y de GET /incidents/{id} < 200 ms.
+groups:
+  - name: incident-service
+    rules:
+      - alert: IncidentServiceDown
+        expr: up{job="incident-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: El microservicio de Incidentes no responde a /metrics
+          description: Prometheus lleva más de 1 minuto sin poder recolectar el servicio.
+
+      - alert: IncidentHighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="incident-service",status_code=~"5.."}[5m]))
+            / sum(rate(http_requests_total{job="incident-service"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Más del 5 % de las peticiones termina en error 5xx
+          description: "Tasa de error 5xx: {{ $value | humanizePercentage }} en los últimos 5 minutos."
+
+      - alert: IncidentPostLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (
+            rate(http_request_duration_seconds_bucket{job="incident-service",method="POST",route="/incidents"}[5m])
+          )) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 de POST /incidents por encima de 500 ms
+          description: "p95 actual: {{ $value | humanizeDuration }}."
+
+      - alert: IncidentGetByIdLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (
+            rate(http_request_duration_seconds_bucket{job="incident-service",method="GET",route="/incidents/:id"}[5m])
+          )) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 de GET /incidents/{id} por encima de 200 ms
+          description: "p95 actual: {{ $value | humanizeDuration }}."
+
+      - alert: IncidentOutboxBacklog
+        expr: outbox_pending_events{job="incident-service"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Hay eventos sin publicar en el outbox desde hace 5 minutos
+          description: "{{ $value }} eventos pendientes. Revisar SNS y la columna last_error de outbox_events."
+
+      - alert: IncidentEventPublishFailing
+        expr: sum(increase(events_failed_total{job="incident-service"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: La publicación de eventos en SNS está fallando
+          description: "{{ $value | humanize }} intentos fallidos en los últimos 5 minutos."
+
+      - alert: IncidentCircuitBreakerOpen
+        expr: circuit_breaker_state{job="incident-service"} == 2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit breaker abierto hacia {{ $labels.dependency }}"
+          description: POST /incidents responde 503 mientras la dependencia no se recupere.
+
+  - name: incident-host
+    rules:
+      - alert: HostHighCpu
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{job="node",mode="idle"}[5m]))) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: CPU de la EC2 por encima del 85 %
+          description: "Uso actual: {{ $value | humanize }} %."
+
+      - alert: HostHighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"}) > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Memoria de la EC2 por encima del 90 %
+          description: "Uso actual: {{ $value | humanize }} %."
+
+      - alert: HostDiskSpaceLow
+        expr: 100 * node_filesystem_avail_bytes{job="node",mountpoint="/"} / node_filesystem_size_bytes{job="node",mountpoint="/"} < 15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Queda menos del 15 % de disco en la EC2
+          description: "Espacio libre: {{ $value | humanize }} %."

@@ -5,6 +5,7 @@ import { IncidentEventFactory } from '../domain/incident-event.factory';
 import { Severity } from '../domain/severity';
 import { CreateIncidentCommand, IncidentService } from './incident.service';
 import { AssignmentsGateway } from './ports/assignments.gateway.port';
+import { IncidentMetrics } from './ports/incident-metrics.port';
 import { IncidentRepository } from './ports/incident.repository.port';
 import { AssignmentInProgressValidator } from './validation/assignment-in-progress.validator';
 import { CreateIncidentContext } from './validation/create-incident.context';
@@ -49,6 +50,7 @@ describe('IncidentService', () => {
   const getCorrelationIdMock = getCorrelationId as jest.Mock;
 
   let repository: jest.Mocked<IncidentRepository>;
+  let metrics: jest.Mocked<IncidentMetrics>;
   let logSpy: jest.SpyInstance;
 
   function buildService(
@@ -60,6 +62,7 @@ describe('IncidentService', () => {
       new ReportedAtNotInFutureValidator(futureTolerance),
       assignment,
       new FakeVehicleValidator(),
+      metrics,
     );
   }
 
@@ -87,6 +90,13 @@ describe('IncidentService', () => {
       findById: jest.fn(),
       findAll: jest.fn(),
     };
+    metrics = {
+      incidentRegistered: jest.fn(),
+      eventPublished: jest.fn(),
+      eventFailed: jest.fn(),
+      setOutboxPending: jest.fn(),
+      setCircuitBreakerState: jest.fn(),
+    };
     logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
   });
 
@@ -110,6 +120,22 @@ describe('IncidentService', () => {
         reportedAt: input.reportedAt,
       });
       expect(result.id).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    // HU_FLEETOPS_INC_09: cuenta el incidente por severidad, solo si se guardó.
+    it('cuenta el incidente registrado por severidad', async () => {
+      await buildService().create(command({ severity: Severity.Severe }));
+
+      expect(metrics.incidentRegistered).toHaveBeenCalledWith(Severity.Severe);
+    });
+
+    it('no cuenta el incidente si no se pudo guardar', async () => {
+      repository.save.mockRejectedValue(new Error('BD caída'));
+
+      await expect(buildService().create(command())).rejects.toThrow(
+        'BD caída',
+      );
+      expect(metrics.incidentRegistered).not.toHaveBeenCalled();
     });
 
     // CA (ADR-10): el incidente solo guarda assignment_id; vehicle_id y driver_id van solo en el evento.

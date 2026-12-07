@@ -22,7 +22,7 @@ pnpm start:dev
 ```
 
 - Swagger: <http://localhost:3000/docs> · JSON del contrato: `/docs-json`
-- Métricas: `GET /metrics` (incluye `http_request_duration_seconds` con labels `method`, `route`, `status_code`)
+- Métricas: `GET /metrics` en formato Prometheus (ver [Métricas y monitoreo](#métricas-y-monitoreo))
 - Salud: `GET /health`
 
 ### Formato de `/health`
@@ -133,6 +133,28 @@ docker compose exec db psql -U incident -d incident -c \
 ```
 
 Para simular la caída de SNS: `docker compose stop localstack`, inserta otro evento y observa cómo crece `attempts`. Con `docker compose start localstack`, el evento se publica en el siguiente reintento.
+
+## Métricas y monitoreo
+
+`GET /metrics` responde 200 en formato Prometheus, sin autenticación y sin pasar por el API Gateway (HU_FLEETOPS_INC_09). Además de las métricas por defecto de Node.js, expone:
+
+| Métrica | Tipo | Labels | Dónde se registra |
+|---|---|---|---|
+| `http_requests_total` | counter | `method`, `route`, `status_code` | `HttpMetricsInterceptor` |
+| `http_request_duration_seconds` | histogram | `method`, `route`, `status_code` | `HttpMetricsInterceptor` |
+| `incidents_registered_total` | counter | `severity` | `IncidentService.create` |
+| `events_published_total` | counter | `event_type` | `OutboxPublisher.publishOne` |
+| `events_failed_total` | counter | `event_type` | `OutboxPublisher.publishOne` (cada intento fallido) |
+| `outbox_pending_events` | gauge | (ninguno) | `OutboxPublisher.runCycle`, al final de cada ciclo |
+| `circuit_breaker_state` | gauge | `dependency` | `IncidentMetrics.setCircuitBreakerState` (0 = cerrado, 1 = medio abierto, 2 = abierto) |
+
+- `route` es la ruta del controlador (`/incidents/:id`), nunca la URL con el id. `/metrics` y `/health` no se miden.
+- Ninguna métrica lleva `description` ni identificadores del incidente o de personas.
+- La capa de aplicación usa el puerto `IncidentMetrics` (`application/ports/incident-metrics.port.ts`); el adaptador es `PrometheusIncidentMetrics` (`src/metrics`). Si una métrica falla, el error queda en el log (`metric_record_failed`) y la petición se atiende igual.
+- `circuit_breaker_state` arranca en 0 para `assignments` y `vehicles`. HU_FLEETOPS_INC_07 debe llamar a `setCircuitBreakerState` en los eventos `open`, `halfOpen` y `close` del breaker.
+- `outbox_pending_events` solo se actualiza mientras el sondeo del outbox está activo (con `SNS_TOPIC_ARN` configurado).
+
+Prometheus, node_exporter y Grafana (dashboard y alertas) se despliegan con los archivos de [`monitoring/`](monitoring/README.md).
 
 ## Estructura (ADR-02)
 

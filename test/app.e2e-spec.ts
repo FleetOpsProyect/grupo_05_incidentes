@@ -395,6 +395,38 @@ describe('Incident API (e2e, sin BD real)', () => {
     expect(res.text).not.toMatch(/route="\/(metrics|health)"/);
   });
 
+  // HU_FLEETOPS_INC_09, criterio 2: métricas mínimas, con lo que dejaron las pruebas anteriores.
+  it('GET /metrics expone las métricas de negocio sin datos del incidente', async () => {
+    const res = await request(app.getHttpServer()).get('/metrics').expect(200);
+
+    expect(res.text).toMatch(
+      /http_requests_total\{method="POST",route="\/incidents",status_code="201"\} \d+/,
+    );
+    expect(res.text).toMatch(
+      /incidents_registered_total\{severity="severe"\} \d+/,
+    );
+    expect(res.text).toMatch(
+      /incidents_registered_total\{severity="minor"\} \d+/,
+    );
+    expect(res.text).toContain(
+      'circuit_breaker_state{dependency="assignments"} 0',
+    );
+    expect(res.text).toContain(
+      'circuit_breaker_state{dependency="vehicles"} 0',
+    );
+    for (const name of [
+      'outbox_pending_events',
+      'events_published_total',
+      'events_failed_total',
+    ]) {
+      expect(res.text).toContain(`# TYPE ${name}`);
+    }
+    // Criterio 4: ni la descripción ni identificadores del incidente o de personas.
+    expect(res.text).not.toContain('Falla del motor');
+    expect(res.text).not.toContain(ASSIGNMENT_ID);
+    expect(res.text).not.toContain(DRIVER_ID);
+  });
+
   it('Swagger documenta los 5 endpoints', async () => {
     const res = await request(app.getHttpServer())
       .get('/docs-json')
