@@ -1,6 +1,4 @@
-import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { MetricsModule } from '../metrics/metrics.module';
 import { IncidentsController } from './api/incidents.controller';
 import { IncidentService } from './application/incident.service';
@@ -13,21 +11,17 @@ import { ReportedAtNotInFutureValidator } from './application/validation/reporte
 import { VehicleExistsValidator } from './application/validation/vehicle-exists.validator';
 import { IncidentEventFactory } from './domain/incident-event.factory';
 import { AssignmentsHttpClient } from './infrastructure/assignments-http.client';
+import {
+  assignmentsHttpProvider,
+  vehiclesHttpProvider,
+} from './infrastructure/http-clients.providers';
 import { OutboxPublisher } from './infrastructure/outbox.publisher';
 import { PrismaIncidentRepository } from './infrastructure/prisma-incident.repository';
 import { SnsEventPublisher } from './infrastructure/sns-event.publisher';
 import { VehiclesHttpClient } from './infrastructure/vehicles-http.client';
 
 @Module({
-  imports: [
-    HttpModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        timeout: config.get<number>('HTTP_TIMEOUT_MS'),
-      }),
-    }),
-    MetricsModule,
-  ],
+  imports: [MetricsModule],
   controllers: [IncidentsController],
   providers: [
     IncidentService,
@@ -36,6 +30,9 @@ import { VehiclesHttpClient } from './infrastructure/vehicles-http.client';
     AssignmentInProgressValidator,
     VehicleExistsValidator,
     OutboxPublisher,
+    // Bulkhead: un HttpService (y un agente con maxSockets) por dependencia.
+    assignmentsHttpProvider,
+    vehiclesHttpProvider,
     { provide: INCIDENT_REPOSITORY, useClass: PrismaIncidentRepository },
     { provide: ASSIGNMENTS_GATEWAY, useClass: AssignmentsHttpClient },
     { provide: VEHICLES_GATEWAY, useClass: VehiclesHttpClient },

@@ -16,12 +16,47 @@ describe('envValidationSchema', () => {
       SWAGGER_ENABLED: true,
       LOG_LEVEL: 'info',
       HTTP_TIMEOUT_MS: 3000,
+      HTTP_AGENT_MAX_SOCKETS: 10,
       CIRCUIT_BREAKER_ERROR_THRESHOLD: 50,
-      CIRCUIT_BREAKER_RESET_TIMEOUT_MS: 10000,
+      CIRCUIT_BREAKER_RESET_TIMEOUT_MS: 30000,
+      VEHICLES_ROUTE: '/vehicles',
+      DB_POOL_MAX: 10,
       AWS_REGION: 'us-east-1',
       OUTBOX_POLL_INTERVAL_MS: 5000,
       REPORTED_AT_FUTURE_TOLERANCE_MS: 300000,
     });
+  });
+
+  it('valida la configuración de resiliencia (timeout, umbral, reset y bulkhead)', () => {
+    const ok = envValidationSchema.validate({
+      DATABASE_URL,
+      HTTP_TIMEOUT_MS: '3000',
+      HTTP_AGENT_MAX_SOCKETS: '15',
+      CIRCUIT_BREAKER_ERROR_THRESHOLD: '60',
+      CIRCUIT_BREAKER_RESET_TIMEOUT_MS: '30000',
+      DB_POOL_MAX: '20',
+    });
+    expect(ok.error).toBeUndefined();
+    expect(ok.value).toMatchObject({
+      HTTP_TIMEOUT_MS: 3000,
+      HTTP_AGENT_MAX_SOCKETS: 15,
+      CIRCUIT_BREAKER_ERROR_THRESHOLD: 60,
+      CIRCUIT_BREAKER_RESET_TIMEOUT_MS: 30000,
+      DB_POOL_MAX: 20,
+    });
+
+    for (const bad of [
+      { HTTP_AGENT_MAX_SOCKETS: '0' },
+      { CIRCUIT_BREAKER_ERROR_THRESHOLD: '101' },
+      { CIRCUIT_BREAKER_RESET_TIMEOUT_MS: '999' },
+      { DB_POOL_MAX: '0' },
+    ]) {
+      const { error } = envValidationSchema.validate({
+        DATABASE_URL,
+        ...bad,
+      });
+      expect(error).toBeDefined();
+    }
   });
 
   it('acepta una tolerancia de reported_at configurada y rechaza valores inválidos', () => {

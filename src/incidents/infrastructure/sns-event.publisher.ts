@@ -14,6 +14,7 @@ export class SnsEventPublisher implements EventPublisher, OnModuleDestroy {
   constructor(config: ConfigService) {
     this.topicArn = config.get<string>('SNS_TOPIC_ARN');
     // Sin credenciales en código: el SDK usa su cadena por defecto (IAM role en EC2).
+    // Bulkhead (HU_FLEETOPS_INC_07): cliente SNS propio, independiente de HTTP y PostgreSQL.
     this.client = new SNSClient({
       region: config.get<string>('AWS_REGION'),
       // Solo local (LocalStack). En EC2 llega vacío y el SDK usa el endpoint real.

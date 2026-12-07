@@ -21,16 +21,25 @@ export const envValidationSchema = Joi.object({
 
   ASSIGNMENTS_BASE_URL: httpUrl.when('NODE_ENV', REQUIRED_IN_PRODUCTION),
   VEHICLES_BASE_URL: httpUrl.when('NODE_ENV', REQUIRED_IN_PRODUCTION),
+  // Ruta pendiente de confirmar con Vehículos (HU_FLEETOPS_INC_03); configurable y no fijada.
+  VEHICLES_ROUTE: Joi.string().pattern(/^\//).default('/vehicles'),
+  // Timeout de las llamadas HTTP (HU_FLEETOPS_INC_07). Menor que el timeout del
+  // circuit breaker, que opossum arranca con HTTP_TIMEOUT_MS + margen.
   HTTP_TIMEOUT_MS: Joi.number().integer().min(100).default(3000),
+  // Bulkhead: sockets máximos del agente HTTP de cada dependencia.
+  HTTP_AGENT_MAX_SOCKETS: Joi.number().integer().min(1).default(10),
   CIRCUIT_BREAKER_ERROR_THRESHOLD: Joi.number()
     .integer()
     .min(1)
     .max(100)
     .default(50),
+  // Valor inicial confirmado en v1.3: 30 s para permitir la llamada de prueba.
   CIRCUIT_BREAKER_RESET_TIMEOUT_MS: Joi.number()
     .integer()
     .min(1000)
-    .default(10000),
+    .default(30000),
+  // Bulkhead: conexiones máximas del pool de PostgreSQL (independiente de HTTP y SNS).
+  DB_POOL_MAX: Joi.number().integer().min(1).default(10),
 
   // Tolerancia de reported_at frente a la hora actual (HU_FLEETOPS_INC_01, regla 422).
   REPORTED_AT_FUTURE_TOLERANCE_MS: Joi.number()
