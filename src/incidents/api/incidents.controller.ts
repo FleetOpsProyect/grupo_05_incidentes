@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiBody,
   ApiOkResponse,
   ApiOperation,
@@ -66,6 +67,7 @@ function toEventView(event: OutboxEventView): IncidentEventViewDto {
 }
 
 @ApiTags('incidents')
+@ApiBearerAuth('bearer')
 @Controller('incidents')
 export class IncidentsController {
   constructor(private readonly service: IncidentService) {}
