@@ -3,12 +3,16 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AxiosError, AxiosHeaders, AxiosResponse } from 'axios';
 import { of, throwError } from 'rxjs';
-import { getCorrelationId } from '../../shared/context/correlation-context';
+import {
+  getCorrelationId,
+  getRequestAuthorization,
+} from '../../shared/context/correlation-context';
 import { IncidentMetrics } from '../application/ports/incident-metrics.port';
 import { AssignmentsHttpClient } from './assignments-http.client';
 
 jest.mock('../../shared/context/correlation-context', () => ({
   getCorrelationId: jest.fn(),
+  getRequestAuthorization: jest.fn(),
 }));
 
 // HU_FLEETOPS_INC_02: consulta síncrona GET /assignment/{id} a Asignaciones (G2).
@@ -18,6 +22,7 @@ describe('AssignmentsHttpClient', () => {
   const get = jest.fn();
   const http = { get } as unknown as HttpService;
   const correlation = getCorrelationId as jest.Mock;
+  const authorization = getRequestAuthorization as jest.Mock;
 
   const configValues: Record<string, unknown> = {
     ASSIGNMENTS_BASE_URL: 'http://assignments:3001',
@@ -49,6 +54,7 @@ describe('AssignmentsHttpClient', () => {
   beforeEach(() => {
     get.mockReset();
     correlation.mockReturnValue('corr-1');
+    authorization.mockReturnValue(undefined);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     metrics = {
@@ -69,7 +75,7 @@ describe('AssignmentsHttpClient', () => {
   // CA: GET {ASSIGNMENTS_BASE_URL}/assignment/{id} propagando X-Correlation-Id.
   it('llama GET /assignment/{id} en la URL base configurada con X-Correlation-Id', async () => {
     get.mockReturnValue(
-      of({ data: { status: 'in_progress', vehicle_id: 'v', driver_id: 'd' } }),
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
     );
 
     await client.findById(ID);
@@ -85,12 +91,29 @@ describe('AssignmentsHttpClient', () => {
   it('no envía X-Correlation-Id si no hay contexto de petición', async () => {
     correlation.mockReturnValue(undefined);
     get.mockReturnValue(
-      of({ data: { status: 'in_progress', vehicle_id: 'v', driver_id: 'd' } }),
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
     );
 
     await client.findById(ID);
 
     expect(get).toHaveBeenCalledWith(expect.any(String), { headers: {} });
+  });
+
+  // CA: Asignaciones se consulta por el API Gateway → se reenvía el token Bearer de la petición.
+  it('reenvía la cabecera Authorization de la petición', async () => {
+    authorization.mockReturnValue('Bearer token-del-driver');
+    get.mockReturnValue(
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
+    );
+
+    await client.findById(ID);
+
+    expect(get).toHaveBeenCalledWith(expect.any(String), {
+      headers: {
+        'X-Correlation-Id': 'corr-1',
+        Authorization: 'Bearer token-del-driver',
+      },
+    });
   });
 
   // CA: Incidentes nunca modifica la asignación: solo hace GET.
@@ -108,7 +131,7 @@ describe('AssignmentsHttpClient', () => {
       metrics,
     );
     get.mockReturnValue(
-      of({ data: { status: 'in_progress', vehicle_id: 'v', driver_id: 'd' } }),
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
     );
 
     await guarded.findById(ID);
@@ -124,7 +147,7 @@ describe('AssignmentsHttpClient', () => {
     get.mockReturnValue(
       of({
         data: {
-          status: 'in_progress',
+          status: 'EN_CURSO',
           vehicle_id: 'vehicle-1',
           driver_id: 'driver-1',
           otro_campo: 'se ignora',
@@ -134,7 +157,7 @@ describe('AssignmentsHttpClient', () => {
 
     await expect(client.findById(ID)).resolves.toEqual({
       id: ID,
-      status: 'in_progress',
+      status: 'EN_CURSO',
       vehicleId: 'vehicle-1',
       driverId: 'driver-1',
     });
@@ -164,8 +187,8 @@ describe('AssignmentsHttpClient', () => {
 
   it.each([
     ['sin status', { vehicle_id: 'v', driver_id: 'd' }],
-    ['sin vehicle_id', { status: 'in_progress', driver_id: 'd' }],
-    ['sin driver_id', { status: 'in_progress', vehicle_id: 'v' }],
+    ['sin vehicle_id', { status: 'EN_CURSO', driver_id: 'd' }],
+    ['sin driver_id', { status: 'EN_CURSO', vehicle_id: 'v' }],
     ['vacía', undefined],
   ])(
     'responde 503 si la respuesta de Asignaciones viene %s',

@@ -6,7 +6,7 @@ import {
 import { AssignmentInProgressValidator } from './assignment-in-progress.validator';
 import { CreateIncidentContext } from './create-incident.context';
 
-// HU_FLEETOPS_INC_02: validar que la asignación exista y esté en curso (in_progress).
+// HU_FLEETOPS_INC_02: validar que la asignación exista y esté en curso (EN_CURSO).
 describe('AssignmentInProgressValidator', () => {
   const findById = jest.fn<
     ReturnType<AssignmentsGateway['findById']>,
@@ -34,7 +34,7 @@ describe('AssignmentInProgressValidator', () => {
 
   // CA: consulta Asignaciones con el assignment_id recibido.
   it('consulta la asignación por su id', async () => {
-    findById.mockResolvedValue(assignment('in_progress'));
+    findById.mockResolvedValue(assignment('EN_CURSO'));
     const ctx = context();
 
     await validator.handle(ctx);
@@ -53,8 +53,8 @@ describe('AssignmentInProgressValidator', () => {
     });
   });
 
-  // CA: estado distinto de in_progress → 409 assignment_not_in_progress.
-  it.each(['pending', 'finished', 'interrupted_by_incident', 'cancelled', ''])(
+  // CA: estado distinto de EN_CURSO → 409 assignment_not_in_progress.
+  it.each(['PENDIENTE', 'FINALIZADA', 'INTERRUMPIDA_POR_INCIDENTE', ''])(
     'responde 409 assignment_not_in_progress si el estado es "%s"',
     async (status) => {
       findById.mockResolvedValue(assignment(status));
@@ -66,9 +66,9 @@ describe('AssignmentInProgressValidator', () => {
     },
   );
 
-  // CA: in_progress → toma vehicle_id y driver_id de la respuesta de Asignaciones.
-  it('con la asignación in_progress deja vehicle_id y driver_id en el contexto', async () => {
-    findById.mockResolvedValue(assignment('in_progress'));
+  // CA: EN_CURSO → toma vehicle_id y driver_id de la respuesta de Asignaciones.
+  it('con la asignación EN_CURSO deja vehicle_id y driver_id en el contexto', async () => {
+    findById.mockResolvedValue(assignment('EN_CURSO'));
     const ctx = context();
 
     await validator.handle(ctx);
@@ -79,7 +79,7 @@ describe('AssignmentInProgressValidator', () => {
 
   // CA: en 404 y 409 no se llena el contexto (nada que publicar).
   it('no llena vehicle_id ni driver_id cuando rechaza', async () => {
-    findById.mockResolvedValue(assignment('finished'));
+    findById.mockResolvedValue(assignment('FINALIZADA'));
     const ctx = context();
 
     await expect(validator.handle(ctx)).rejects.toBeDefined();
@@ -98,7 +98,7 @@ describe('AssignmentInProgressValidator', () => {
   });
 
   it('sigue con el siguiente validador cuando la asignación está en curso', async () => {
-    findById.mockResolvedValue(assignment('in_progress'));
+    findById.mockResolvedValue(assignment('EN_CURSO'));
     const seen: Array<string | undefined> = [];
     class Next extends AssignmentInProgressValidator {
       constructor() {

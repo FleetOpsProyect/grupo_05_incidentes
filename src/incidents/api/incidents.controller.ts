@@ -10,6 +10,7 @@ import {
   Query,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBody,
@@ -22,12 +23,15 @@ import type { Response } from 'express';
 import type { RequestWithJwt } from '../../shared/middleware/jwt-payload.middleware';
 import { buildValidationException } from '../../shared/validation/validation-exception.factory';
 import { IncidentService } from '../application/incident.service';
+import type { OutboxEventView } from '../application/ports/incident.repository.port';
 import { Incident, toBogotaIso } from '../domain/incident';
 import { Severity } from '../domain/severity';
 import { CreateIncidentDto } from './dto/create-incident.dto';
+import { IncidentEventViewDto } from './dto/incident-event-view.dto';
 import { IncidentListResponseDto } from './dto/incident-list-response.dto';
 import { IncidentResponseDto } from './dto/incident-response.dto';
 import { ListIncidentsQueryDto } from './dto/list-incidents-query.dto';
+import { EventsDebugGuard } from './events-debug.guard';
 
 // Un id que no es UUID responde con el mismo formato de errores que el ValidationPipe.
 const parseIncidentId = new ParseUUIDPipe({
@@ -44,6 +48,20 @@ function toResponse(incident: Incident): IncidentResponseDto {
     status: incident.status,
     reported_at: toBogotaIso(incident.reportedAt),
     created_at: toBogotaIso(incident.createdAt),
+  };
+}
+
+function toEventView(event: OutboxEventView): IncidentEventViewDto {
+  return {
+    event_id: event.eventId,
+    event_type: event.eventType,
+    occurred_at: toBogotaIso(event.occurredAt),
+    correlation_id: event.correlationId,
+    data: event.data,
+    published_at: event.publishedAt ? toBogotaIso(event.publishedAt) : null,
+    message_id: event.messageId,
+    attempts: event.attempts,
+    last_error: event.lastError,
   };
 }
 
@@ -118,6 +136,26 @@ export class IncidentsController {
     @Param('id', parseIncidentId) id: string,
   ): Promise<IncidentResponseDto> {
     return toResponse(await this.service.findById(id));
+  }
+
+  // Solo-dev (EVENTS_DEBUG_ENABLED): sin esa variable responde 404. No se expone en el Gateway.
+  @Get(':id/events')
+  @UseGuards(EventsDebugGuard)
+  @ApiOperation({
+    summary: '[solo-dev] Ver los eventos de outbox de un incidente',
+    description:
+      'Prueba de eventos: muestra el evento generado (data con vehicle_id/driver_id tomados de Asignaciones) y su publicación a SNS (published_at, message_id). Requiere EVENTS_DEBUG_ENABLED=true.',
+  })
+  @ApiOkResponse({ type: IncidentEventViewDto, isArray: true })
+  @ApiResponse({
+    status: 404,
+    description: 'incident_not_found o endpoint deshabilitado',
+  })
+  async events(
+    @Param('id', parseIncidentId) id: string,
+  ): Promise<IncidentEventViewDto[]> {
+    const events = await this.service.listEvents(id);
+    return events.map(toEventView);
   }
 
   @Get()

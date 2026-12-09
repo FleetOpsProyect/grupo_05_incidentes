@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MetricsModule } from '../metrics/metrics.module';
 import { IncidentsController } from './api/incidents.controller';
+import { EventsDebugGuard } from './api/events-debug.guard';
 import { IncidentService } from './application/incident.service';
 import { ASSIGNMENTS_GATEWAY } from './application/ports/assignments.gateway.port';
 import { EVENT_PUBLISHER } from './application/ports/event.publisher.port';
@@ -26,6 +27,7 @@ import { VehiclesHttpClient } from './infrastructure/vehicles-http.client';
   providers: [
     IncidentService,
     IncidentEventFactory,
+    EventsDebugGuard,
     ReportedAtNotInFutureValidator,
     AssignmentInProgressValidator,
     VehicleExistsValidator,
