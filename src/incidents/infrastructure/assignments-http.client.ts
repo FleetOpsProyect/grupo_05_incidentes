@@ -4,7 +4,10 @@ import { ConfigService } from '@nestjs/config';
 import { isAxiosError } from 'axios';
 import type CircuitBreaker from 'opossum';
 import { firstValueFrom } from 'rxjs';
-import { getCorrelationId } from '../../shared/context/correlation-context';
+import {
+  getCorrelationId,
+  getRequestAuthorization,
+} from '../../shared/context/correlation-context';
 import { ErrorCode } from '../../shared/errors/error-catalog';
 import {
   INCIDENT_METRICS,
@@ -17,7 +20,7 @@ import {
 import { ASSIGNMENTS_HTTP } from './http-clients.providers';
 import { createDependencyCircuitBreaker } from './resilience/dependency-circuit-breaker';
 
-// Forma de la respuesta de Asignaciones (G2) que usa Incidentes. Supuesto pendiente de confirmar con G2.
+// Forma de la respuesta de Asignaciones (G2) para GET /assignment/{id}. Confirmada con G2.
 interface AssignmentResponse {
   status?: unknown;
   vehicle_id?: unknown;
@@ -54,12 +57,11 @@ export class AssignmentsHttpClient implements AssignmentsGateway {
 
   private async request(id: string): Promise<AssignmentSummary | null> {
     const baseUrl = this.config.getOrThrow<string>('ASSIGNMENTS_BASE_URL');
-    const correlationId = getCorrelationId();
 
     try {
       const { data } = await firstValueFrom(
         this.http.get<AssignmentResponse>(`${baseUrl}/assignment/${id}`, {
-          headers: correlationId ? { 'X-Correlation-Id': correlationId } : {},
+          headers: this.buildHeaders(),
         }),
       );
       return this.toSummary(id, data);
@@ -69,6 +71,21 @@ export class AssignmentsHttpClient implements AssignmentsGateway {
       }
       throw this.unavailable();
     }
+  }
+
+  // Reenvía el token Bearer de la petición: Asignaciones se consulta a través del API Gateway,
+  // que exige el autorizador. El rol DRIVER (quien reporta el incidente) puede leer GET /assignment/{id}.
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {};
+    const correlationId = getCorrelationId();
+    if (correlationId) {
+      headers['X-Correlation-Id'] = correlationId;
+    }
+    const authorization = getRequestAuthorization();
+    if (authorization) {
+      headers.Authorization = authorization;
+    }
+    return headers;
   }
 
   private toSummary(id: string, data: AssignmentResponse): AssignmentSummary {

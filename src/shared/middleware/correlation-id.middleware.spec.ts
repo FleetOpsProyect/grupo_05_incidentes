@@ -21,4 +21,18 @@ describe('CorrelationIdMiddleware', () => {
     expect(res.setHeader).toHaveBeenCalledWith('X-Correlation-Id', 'abc-123');
     expect(next).toHaveBeenCalledTimes(1);
   });
+
+  it('guarda la cabecera Authorization en el contexto para reenviarla', () => {
+    const cls = { getId: jest.fn().mockReturnValue('abc-123'), set: jest.fn() };
+    const res = { setHeader: jest.fn() };
+    const next = jest.fn();
+
+    new CorrelationIdMiddleware(cls as unknown as ClsService).use(
+      { headers: { authorization: 'Bearer t' } } as unknown as Request,
+      res as unknown as Response,
+      next,
+    );
+
+    expect(cls.set).toHaveBeenCalledWith('authorization', 'Bearer t');
+  });
 });
