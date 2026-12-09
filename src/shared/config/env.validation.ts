@@ -15,6 +15,8 @@ export const envValidationSchema = Joi.object({
     .uri({ scheme: ['postgresql', 'postgres'] })
     .required(),
   SWAGGER_ENABLED: Joi.boolean().default(true),
+  // Expone GET /incidents/{id}/events para inspeccionar eventos en pruebas. Off en producción.
+  EVENTS_DEBUG_ENABLED: Joi.boolean().default(false),
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
     .default('info'),

@@ -9,6 +9,7 @@ import {
   IncidentFilter,
   IncidentPage,
   IncidentRepository,
+  OutboxEventView,
 } from '../application/ports/incident.repository.port';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
@@ -73,6 +74,26 @@ export class PrismaIncidentRepository implements IncidentRepository {
       reportedAt: row.reportedAt,
       createdAt: row.createdAt,
     };
+  }
+
+  async findEventsByIncidentId(
+    incidentId: string,
+  ): Promise<OutboxEventView[]> {
+    const rows = await this.prisma.outboxEvent.findMany({
+      where: { incidentId },
+      orderBy: { occurredAt: 'asc' },
+    });
+    return rows.map((row) => ({
+      eventId: row.eventId,
+      eventType: row.eventType,
+      occurredAt: row.occurredAt,
+      correlationId: row.correlationId,
+      data: row.data,
+      publishedAt: row.publishedAt,
+      messageId: row.messageId,
+      attempts: row.attempts,
+      lastError: row.lastError,
+    }));
   }
 
   async findAll(

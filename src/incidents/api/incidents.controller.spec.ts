@@ -7,6 +7,7 @@ import { Incident } from '../domain/incident';
 import { Severity } from '../domain/severity';
 import { CreateIncidentDto } from './dto/create-incident.dto';
 import { ListIncidentsQueryDto } from './dto/list-incidents-query.dto';
+import { EventsDebugGuard } from './events-debug.guard';
 import { IncidentsController } from './incidents.controller';
 
 describe('IncidentsController', () => {
@@ -42,10 +43,18 @@ describe('IncidentsController', () => {
       providers: [
         {
           provide: IncidentService,
-          useValue: { create: jest.fn(), findById: jest.fn(), list: jest.fn() },
+          useValue: {
+            create: jest.fn(),
+            findById: jest.fn(),
+            list: jest.fn(),
+            listEvents: jest.fn(),
+          },
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(EventsDebugGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = moduleRef.get(IncidentsController);
     service = moduleRef.get(IncidentService);

@@ -89,6 +89,7 @@ describe('IncidentService', () => {
       >((incident) => Promise.resolve(incident)),
       findById: jest.fn(),
       findAll: jest.fn(),
+      findEventsByIncidentId: jest.fn(),
     };
     metrics = {
       incidentRegistered: jest.fn(),
@@ -400,6 +401,49 @@ describe('IncidentService', () => {
         2,
         10,
       );
+    });
+  });
+
+  describe('listEvents (solo-dev)', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const stored = {
+      id,
+      assignmentId: '22222222-2222-4222-8222-222222222222',
+      severity: Severity.Minor,
+      description: 'd',
+      status: 'reported' as const,
+      reportedAt: new Date('2026-10-27T14:29:55.000Z'),
+      createdAt: new Date('2026-10-27T14:29:56.000Z'),
+    };
+
+    it('404 si el incidente no existe (no consulta eventos)', async () => {
+      repository.findById.mockResolvedValue(null);
+
+      await expect(buildService().listEvents(id)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(repository.findEventsByIncidentId).not.toHaveBeenCalled();
+    });
+
+    it('devuelve los eventos de outbox del incidente existente', async () => {
+      repository.findById.mockResolvedValue(stored);
+      const events = [
+        {
+          eventId: 'e1',
+          eventType: 'minor_incident_reported_event',
+          occurredAt: new Date(),
+          correlationId: 'corr-1',
+          data: { vehicle_id: 'v', driver_id: 'd' },
+          publishedAt: null,
+          messageId: null,
+          attempts: 0,
+          lastError: null,
+        },
+      ];
+      repository.findEventsByIncidentId.mockResolvedValue(events);
+
+      await expect(buildService().listEvents(id)).resolves.toBe(events);
+      expect(repository.findEventsByIncidentId).toHaveBeenCalledWith(id);
     });
   });
 });

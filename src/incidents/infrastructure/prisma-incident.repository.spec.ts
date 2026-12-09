@@ -252,3 +252,55 @@ describe('PrismaIncidentRepository.findAll', () => {
     });
   });
 });
+
+// Solo-dev: eventos de outbox de un incidente, en orden de ocurrencia.
+describe('PrismaIncidentRepository.findEventsByIncidentId', () => {
+  const incidentId = '11111111-1111-4111-8111-111111111111';
+  const prisma = { outboxEvent: { findMany: jest.fn() } };
+  let repository: PrismaIncidentRepository;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    repository = new PrismaIncidentRepository(
+      prisma as unknown as PrismaService,
+    );
+  });
+
+  it('consulta outbox_events por incidentId ordenado por occurredAt', async () => {
+    const occurredAt = new Date('2026-10-27T14:29:55.000Z');
+    const publishedAt = new Date('2026-10-27T14:29:57.000Z');
+    prisma.outboxEvent.findMany.mockResolvedValue([
+      {
+        eventId: 'e1',
+        eventType: 'minor_incident_reported_event',
+        occurredAt,
+        correlationId: 'corr-1',
+        data: { vehicle_id: 'v', driver_id: 'd' },
+        publishedAt,
+        messageId: 'msg-1',
+        attempts: 0,
+        lastError: null,
+      },
+    ]);
+
+    await expect(
+      repository.findEventsByIncidentId(incidentId),
+    ).resolves.toEqual([
+      {
+        eventId: 'e1',
+        eventType: 'minor_incident_reported_event',
+        occurredAt,
+        correlationId: 'corr-1',
+        data: { vehicle_id: 'v', driver_id: 'd' },
+        publishedAt,
+        messageId: 'msg-1',
+        attempts: 0,
+        lastError: null,
+      },
+    ]);
+    expect(prisma.outboxEvent.findMany).toHaveBeenCalledWith({
+      where: { incidentId },
+      orderBy: { occurredAt: 'asc' },
+    });
+  });
+});
