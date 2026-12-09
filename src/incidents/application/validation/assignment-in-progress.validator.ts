@@ -13,7 +13,7 @@ import {
 import { CreateIncidentContext } from './create-incident.context';
 import { ValidationHandler } from './validation-handler';
 
-// HU_FLEETOPS_INC_02: la asignación debe existir (404) y estar in_progress (409).
+// HU_FLEETOPS_INC_02: la asignación debe existir (404) y estar EN_CURSO (409).
 // Si es válida, deja vehicle_id y driver_id en el contexto para el evento (ADR-10).
 @Injectable()
 export class AssignmentInProgressValidator extends ValidationHandler<CreateIncidentContext> {

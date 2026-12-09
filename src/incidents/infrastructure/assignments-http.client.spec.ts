@@ -69,7 +69,7 @@ describe('AssignmentsHttpClient', () => {
   // CA: GET {ASSIGNMENTS_BASE_URL}/assignment/{id} propagando X-Correlation-Id.
   it('llama GET /assignment/{id} en la URL base configurada con X-Correlation-Id', async () => {
     get.mockReturnValue(
-      of({ data: { status: 'in_progress', vehicle_id: 'v', driver_id: 'd' } }),
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
     );
 
     await client.findById(ID);
@@ -85,7 +85,7 @@ describe('AssignmentsHttpClient', () => {
   it('no envía X-Correlation-Id si no hay contexto de petición', async () => {
     correlation.mockReturnValue(undefined);
     get.mockReturnValue(
-      of({ data: { status: 'in_progress', vehicle_id: 'v', driver_id: 'd' } }),
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
     );
 
     await client.findById(ID);
@@ -108,7 +108,7 @@ describe('AssignmentsHttpClient', () => {
       metrics,
     );
     get.mockReturnValue(
-      of({ data: { status: 'in_progress', vehicle_id: 'v', driver_id: 'd' } }),
+      of({ data: { status: 'EN_CURSO', vehicle_id: 'v', driver_id: 'd' } }),
     );
 
     await guarded.findById(ID);
@@ -124,7 +124,7 @@ describe('AssignmentsHttpClient', () => {
     get.mockReturnValue(
       of({
         data: {
-          status: 'in_progress',
+          status: 'EN_CURSO',
           vehicle_id: 'vehicle-1',
           driver_id: 'driver-1',
           otro_campo: 'se ignora',
@@ -134,7 +134,7 @@ describe('AssignmentsHttpClient', () => {
 
     await expect(client.findById(ID)).resolves.toEqual({
       id: ID,
-      status: 'in_progress',
+      status: 'EN_CURSO',
       vehicleId: 'vehicle-1',
       driverId: 'driver-1',
     });
@@ -164,8 +164,8 @@ describe('AssignmentsHttpClient', () => {
 
   it.each([
     ['sin status', { vehicle_id: 'v', driver_id: 'd' }],
-    ['sin vehicle_id', { status: 'in_progress', driver_id: 'd' }],
-    ['sin driver_id', { status: 'in_progress', vehicle_id: 'v' }],
+    ['sin vehicle_id', { status: 'EN_CURSO', driver_id: 'd' }],
+    ['sin driver_id', { status: 'EN_CURSO', vehicle_id: 'v' }],
     ['vacía', undefined],
   ])(
     'responde 503 si la respuesta de Asignaciones viene %s',

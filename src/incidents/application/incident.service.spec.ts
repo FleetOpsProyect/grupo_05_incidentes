@@ -286,8 +286,8 @@ describe('IncidentService', () => {
       expect(calls).toEqual([]);
     });
 
-    // CA: estado distinto de in_progress → 409 assignment_not_in_progress, sin guardar ni publicar.
-    it.each(['pending', 'finished', 'interrupted_by_incident', 'cancelled'])(
+    // CA: estado distinto de EN_CURSO → 409 assignment_not_in_progress, sin guardar ni publicar.
+    it.each(['PENDIENTE', 'FINALIZADA', 'INTERRUMPIDA_POR_INCIDENTE'])(
       'asignación %s → 409 assignment_not_in_progress y no guarda',
       async (status) => {
         findById.mockResolvedValue({
@@ -305,11 +305,11 @@ describe('IncidentService', () => {
       },
     );
 
-    // CA: in_progress → vehicle_id y driver_id salen de la asignación y viajan solo en el evento.
-    it('asignación in_progress → toma vehicle_id y driver_id de la respuesta para el evento', async () => {
+    // CA: EN_CURSO → vehicle_id y driver_id salen de la asignación y viajan solo en el evento.
+    it('asignación EN_CURSO → toma vehicle_id y driver_id de la respuesta para el evento', async () => {
       findById.mockResolvedValue({
         id: 'a',
-        status: 'in_progress',
+        status: 'EN_CURSO',
         vehicleId: 'vehicle-from-g2',
         driverId: 'driver-from-g2',
       });
