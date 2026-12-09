@@ -14,6 +14,7 @@ import {
   IncidentFilter,
   IncidentPage,
   type IncidentRepository,
+  type OutboxEventView,
 } from './ports/incident.repository.port';
 import { AssignmentInProgressValidator } from './validation/assignment-in-progress.validator';
 import { CreateIncidentContext } from './validation/create-incident.context';
@@ -113,5 +114,11 @@ export class IncidentService {
   list(query: ListIncidentsQuery): Promise<IncidentPage> {
     const { page, size, ...filter } = query;
     return this.repository.findAll(filter, page, size);
+  }
+
+  /** Eventos de outbox de un incidente (solo para pruebas). 404 si el incidente no existe. */
+  async listEvents(incidentId: string): Promise<OutboxEventView[]> {
+    await this.findById(incidentId);
+    return this.repository.findEventsByIncidentId(incidentId);
   }
 }

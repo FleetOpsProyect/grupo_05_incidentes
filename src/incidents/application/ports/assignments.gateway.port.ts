@@ -1,8 +1,9 @@
 export const ASSIGNMENTS_GATEWAY = Symbol('ASSIGNMENTS_GATEWAY');
 
-// Único estado que acepta Incidentes. Los demás (pending, finished, interrupted_by_incident, cancelled)
-// provocan 409. Nombres en inglés pendientes de confirmar con Asignaciones (G2).
-export const ASSIGNMENT_IN_PROGRESS = 'in_progress';
+// Único estado que acepta Incidentes: solo una asignación EN_CURSO puede interrumpirse por un
+// incidente. Los demás (PENDIENTE, FINALIZADA, INTERRUMPIDA_POR_INCIDENTE) provocan 409.
+// Estados confirmados con Asignaciones (G2).
+export const ASSIGNMENT_IN_PROGRESS = 'EN_CURSO';
 
 export interface AssignmentSummary {
   id: string;

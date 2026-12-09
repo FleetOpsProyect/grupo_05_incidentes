@@ -17,8 +17,11 @@ export class PrismaService
 
   constructor(config: ConfigService) {
     super({
+      // Bulkhead (HU_FLEETOPS_INC_07): pool propio de PostgreSQL, separado de los
+      // agentes HTTP de Asignaciones/Vehículos y del cliente de SNS.
       adapter: new PrismaPg({
         connectionString: config.getOrThrow<string>('DATABASE_URL'),
+        max: config.get<number>('DB_POOL_MAX') ?? 10,
       }),
     });
   }
