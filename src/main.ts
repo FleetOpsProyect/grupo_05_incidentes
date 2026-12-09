@@ -18,6 +18,12 @@ async function bootstrap() {
         .setTitle('FleetOps · Incident Service')
         .setDescription('Microservicio de Incidentes (Grupo 5)')
         .setVersion('0.1.0')
+        // Botón "Authorize": pega el token (Bearer) del usuario para que las
+        // peticiones lo reenvíen (p. ej. POST /incidents consulta Asignaciones).
+        .addBearerAuth(
+          { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+          'bearer',
+        )
         .build(),
     );
     SwaggerModule.setup('docs', app, document, {
